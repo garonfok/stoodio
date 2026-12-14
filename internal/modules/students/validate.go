@@ -16,7 +16,7 @@ const (
 	maxEmailLen      = 254
 )
 
-var phonePattern = regexp.MustCompile(`^\+[1-9]d{1,14}$`)
+var phonePattern = regexp.MustCompile(`^\+[1-9]\d{1,14}$`)
 
 func checkRequired(field, value string, max int) error {
 	if strings.TrimSpace(value) == "" {
