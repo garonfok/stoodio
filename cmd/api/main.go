@@ -19,12 +19,12 @@ import (
 )
 
 func main() {
+	run()
 }
 
 func run() error {
 	k := koanf.NewWithConf(koanf.Conf{Delim: "."})
 
-	log.Println()
 	if err := k.Load(file.Provider("../../.env"), dotenv.Parser()); err != nil {
 		return fmt.Errorf("error loading config: %v", err)
 	}
@@ -35,8 +35,8 @@ func run() error {
 	databaseUrl := fmt.Sprintf("postgres://%s:%s@%s:5432/%s",
 		k.String("POSTGRES_USER"),
 		k.String("POSTGRES_PASSWORD"),
-		k.String("POSTGRES_DB"),
 		k.String("POSTGRES_HOSTNAME"),
+		k.String("POSTGRES_DB"),
 	)
 	pool, err := pgxpool.New(dbCtx, databaseUrl)
 	if err != nil {
@@ -84,7 +84,7 @@ func mountStudentModule(mux *http.ServeMux, pool *pgxpool.Pool) {
 
 func serve(handler http.Handler, addr string) error {
 	srv := &http.Server{
-		Addr:         ":8080",
+		Addr:         addr,
 		Handler:      handler,
 		ReadTimeout:  5 * time.Second,
 		WriteTimeout: 10 * time.Second,
