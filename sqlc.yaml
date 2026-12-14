@@ -1,0 +1,83 @@
+version: "2"
+sql:
+  # Students
+  - engine: "postgresql"
+    queries: "internal/modules/students/sql/"
+    schema: "sql/migrations"
+    gen:
+      go:
+        package: "students"
+        out: "internal/modules/students/db"
+        sql_package: "pgx/v5"
+        emit_json_tags: true
+        emit_interface: true
+        emit_empty_slices: true # Return [] instead of nil for empty results
+        emit_methods_with_db_argument: false
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: "uuid"
+            go_type: "github.com/google/uuid.UUID"
+          - db_type: "timestamptz"
+            go_type: "time.Time"
+          - db_type: "timestamptz"
+            nullable: true
+            go_type:
+              import: "time"
+              type: "Time"
+              pointer: true
+          - db_type: "pg_catalog.time"
+            go_type: "time.Time"
+          - db_type: "pg_catalog.numeric"
+            go_type: "github.com/shopspring/decimal.Decimal"
+  # Schedules
+  - engine: "postgresql"
+    queries: "internal/modules/schedules/sql/"
+    schema: "sql/migrations"
+    gen:
+      go:
+        package: "schedules"
+        out: "internal/modules/schedules/db"
+        sql_package: "pgx/v5"
+        emit_json_tags: true
+        emit_interface: true
+        emit_empty_slices: true # Return [] instead of nil for empty results
+        emit_methods_with_db_argument: false
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: "uuid"
+            go_type: "github.com/google/uuid.UUID"
+          - db_type: "timestamptz"
+            go_type: "time.Time"
+          - db_type: "timestamptz"
+            nullable: true
+            go_type:
+              import: "time"
+              type: "Time"
+              pointer: true
+          - db_type: "pg_catalog.time"
+            go_type: "time.Time"
+          - db_type: "pg_catalog.numeric"
+            go_type: "github.com/shopspring/decimal.Decimal"
+  # Payments
+  - engine: "postgresql"
+    queries: "internal/modules/payments/sql/"
+    schema: "sql/migrations"
+    gen:
+      go:
+        package: "payments"
+        out: "internal/modules/payments/db"
+        sql_package: "pgx/v5"
+        emit_json_tags: true
+        emit_interface: true
+        emit_empty_slices: true # Return [] instead of nil for empty results
+        emit_methods_with_db_argument: false
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: "uuid"
+            go_type: "github.com/google/uuid.UUID"
+          - db_type: "timestamptz"
+            go_type: "time.Time"
+          - db_type: "pg_catalog.time"
+            go_type: "time.Time"
+          - db_type: "pg_catalog.numeric"
+            go_type: "github.com/shopspring/decimal.Decimal"
