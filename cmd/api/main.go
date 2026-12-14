@@ -4,7 +4,9 @@ import (
 	"api/internal/modules/students"
 	"api/internal/platform/database"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/knadh/koanf/parsers/dotenv"
+	"github.com/knadh/koanf/providers/env"
 	"github.com/knadh/koanf/providers/file"
 	"github.com/knadh/koanf/v2"
 )
@@ -23,21 +26,22 @@ func main() {
 }
 
 func run() error {
-	k := koanf.NewWithConf(koanf.Conf{Delim: "."})
+	k := koanf.New(".")
 
-	if err := k.Load(file.Provider("../../.env"), dotenv.Parser()); err != nil {
-		return fmt.Errorf("error loading config: %v", err)
+	path := ".env"
+
+	if err := k.Load(file.Provider(path), dotenv.Parser()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("error loading %s: %w", path, err)
+	}
+
+	if err := k.Load(env.Provider("", ".", func(s string) string { return s }), nil); err != nil {
+		return fmt.Errorf("error loading env: %w", err)
 	}
 
 	dbCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	databaseUrl := fmt.Sprintf("postgres://%s:%s@%s:5432/%s",
-		k.String("POSTGRES_USER"),
-		k.String("POSTGRES_PASSWORD"),
-		k.String("POSTGRES_HOSTNAME"),
-		k.String("POSTGRES_DB"),
-	)
+	databaseUrl := k.String("DATABASE_URL")
 	pool, err := pgxpool.New(dbCtx, databaseUrl)
 	if err != nil {
 		return fmt.Errorf("failed to open database connection: %v", err)
