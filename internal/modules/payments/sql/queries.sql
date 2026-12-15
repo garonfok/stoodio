@@ -50,7 +50,7 @@ WHERE lesson_occurrence_id = @lesson_occurrence_id LIMIT
 -- Updates a billing profile and returns the created record
 UPDATE payments.billing_profiles
 SET default_rate                 = COALESCE(sqlc.narg(default_rate), default_rate),
-    preferred_transaction_method = COALESCE(sqlc.narg(preferred_transaction_method), preferred_transaction_method),
+    preferred_transaction_method = COALESCE(sqlc.narg(preferred_transaction_method), preferred_transaction_method)
     WHERE id = @id RETURNING
   *;
 
@@ -59,7 +59,7 @@ SET default_rate                 = COALESCE(sqlc.narg(default_rate), default_rat
 UPDATE payments.payment_logs
 SET amount             = COALESCE(sqlc.narg(amount), amount),
     transaction_method = COALESCE(sqlc.narg(transaction_method), transaction_method),
-    is_paid            = COALESCE(sqlc.narg(is_paid), is_paid),
+    is_paid            = COALESCE(sqlc.narg(is_paid), is_paid)
     WHERE id = @id RETURNING
   *;
 
