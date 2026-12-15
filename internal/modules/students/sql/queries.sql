@@ -3,7 +3,12 @@
 INSERT INTO
   students.students (first_name, last_name, instrument, email)
 VALUES
-  (@first_name, @last_name, @instrument, @email)
+  (
+    sqlc.arg (first_name),
+    sqlc.arg (last_name),
+    sqlc.arg (instrument),
+    sqlc.arg (email)
+  )
 RETURNING
   id,
   first_name,
@@ -17,7 +22,7 @@ RETURNING
 INSERT INTO
   students.student_status_history (student_id, is_active)
 VALUES
-  (@student_id, @is_active)
+  (sqlc.arg (student_id), sqlc.arg (is_active))
 RETURNING
   *;
 
@@ -27,10 +32,10 @@ INSERT INTO
   students.parents (first_name, last_name, email, phone_number)
 VALUES
   (
-    @first_name,
-    @last_name,
-    @email,
-    @phone_number
+    sqlc.arg (first_name),
+    sqlc.arg (last_name),
+    sqlc.arg (email),
+    sqlc.arg (phone_number)
   )
 RETURNING
   *;
@@ -40,7 +45,7 @@ RETURNING
 INSERT INTO
   students.students_parents (student_id, parent_id)
 VALUES
-  (@student_id, @parent_id);
+  (sqlc.arg (student_id), sqlc.arg (parent_id));
 
 -- name: GetStudent :one
 -- Retrieves a single active student by ID
@@ -68,7 +73,7 @@ FROM
       1
   ) sh ON TRUE
 WHERE
-  s.id = @id
+  s.id = sqlc.arg (id)
   AND s.deleted_at IS NULL;
 
 -- name: GetStudentStatus :one
@@ -78,7 +83,7 @@ SELECT
 FROM
   students.student_status_history
 WHERE
-  student_id = @student_id
+  student_id = sqlc.arg (student_id)
 ORDER BY
   created_at DESC,
   id DESC
@@ -97,7 +102,7 @@ FROM
   students.parents p
   JOIN students.students_parents sp ON p.id = sp.parent_id
 WHERE
-  sp.student_id = @student_id;
+  sp.student_id = sqlc.arg (student_id);
 
 -- name: GetStudents :many
 -- Retrieves all students ordered by name, grouped by active status
@@ -152,23 +157,23 @@ ORDER BY
 UPDATE students.students
 SET
   first_name = CASE
-    WHEN sqlc.arg('update_first_name')::boolean THEN sqlc.arg('first_name')::text
+    WHEN sqlc.arg ('update_first_name')::boolean THEN sqlc.arg ('first_name')::text
     ELSE first_name
   END,
   last_name = CASE
-    WHEN sqlc.arg('update_last_name')::boolean THEN sqlc.narg ('last_name')::text
+    WHEN sqlc.arg ('update_last_name')::boolean THEN sqlc.narg ('last_name')::text
     ELSE last_name
   END,
   instrument = CASE
-    WHEN sqlc.arg('update_instrument')::boolean THEN sqlc.arg('instrument')::text
+    WHEN sqlc.arg ('update_instrument')::boolean THEN sqlc.arg ('instrument')::text
     ELSE instrument
   END,
   email = CASE
-    WHEN sqlc.arg('update_email')::boolean THEN sqlc.narg ('email')::text
+    WHEN sqlc.arg ('update_email')::boolean THEN sqlc.narg ('email')::text
     ELSE email
   END
 WHERE
-  id = @id
+  id = sqlc.arg (id)
   AND deleted_at IS NULL
 RETURNING
   id,
@@ -184,7 +189,7 @@ UPDATE students.students
 SET
   deleted_at = CURRENT_TIMESTAMP
 WHERE
-  id = @id
+  id = sqlc.arg (id)
   AND deleted_at IS NULL
 RETURNING
   id,
@@ -196,7 +201,7 @@ UPDATE students.students
 SET
   deleted_at = NULL
 WHERE
-  id = @id
+  id = sqlc.arg (id)
   AND deleted_at IS NOT NULL
 RETURNING
   id,
@@ -211,23 +216,23 @@ RETURNING
 UPDATE students.parents
 SET
   first_name = CASE
-    WHEN sqlc.arg('update_first_name')::boolean THEN sqlc.arg('first_name')::text
+    WHEN sqlc.arg ('update_first_name')::boolean THEN sqlc.arg ('first_name')::text
     ELSE first_name
   END,
   last_name = CASE
-    WHEN sqlc.arg('update_last_name')::boolean THEN sqlc.narg ('last_name')::text
+    WHEN sqlc.arg ('update_last_name')::boolean THEN sqlc.narg ('last_name')::text
     ELSE last_name
   END,
   email = CASE
-    WHEN sqlc.arg('update_email')::boolean THEN sqlc.narg ('email')::text
+    WHEN sqlc.arg ('update_email')::boolean THEN sqlc.narg ('email')::text
     ELSE email
   END,
   phone_number = CASE
-    WHEN sqlc.arg('update_phone_number')::boolean THEN sqlc.narg ('phone_number')::text
+    WHEN sqlc.arg ('update_phone_number')::boolean THEN sqlc.narg ('phone_number')::text
     ELSE phone_number
   END
 WHERE
-  id = @id
+  id = sqlc.arg (id)
 RETURNING
   id,
   first_name,
@@ -242,8 +247,8 @@ WITH
   unlinked AS (
     DELETE FROM students.students_parents AS link
     WHERE
-      link.student_id = @student_id
-      AND link.parent_id = @parent_id
+      link.student_id = sqlc.arg (student_id)
+      AND link.parent_id = sqlc.arg (parent_id)
     RETURNING
       link.parent_id
   ),
@@ -258,7 +263,7 @@ WITH
           students.students_parents sp
         WHERE
           sp.parent_id = u.parent_id
-          AND sp.student_id <> @student_id
+          AND sp.student_id <> sqlc.arg (student_id)
       )
   )
 SELECT

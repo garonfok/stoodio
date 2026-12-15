@@ -13,8 +13,16 @@ import (
 )
 
 const createParent = `-- name: CreateParent :one
-INSERT INTO students.parents (first_name, last_name, email, phone_number)
-VALUES ($1, $2, $3, $4) RETURNING
+INSERT INTO
+  students.parents (first_name, last_name, email, phone_number)
+VALUES
+  (
+    $1,
+    $2,
+    $3,
+    $4
+  )
+RETURNING
   id, first_name, last_name, email, phone_number
 `
 
@@ -45,9 +53,17 @@ func (q *Queries) CreateParent(ctx context.Context, arg CreateParentParams) (Stu
 }
 
 const createStudent = `-- name: CreateStudent :one
-INSERT INTO students.students (first_name, last_name, instrument, email)
-VALUES ($1, $2, $3,
-        $4) RETURNING id, first_name, last_name, instrument, email, created_at
+INSERT INTO
+  students.students (first_name, last_name, instrument, email)
+VALUES
+  ($1, $2, $3, $4)
+RETURNING
+  id,
+  first_name,
+  last_name,
+  instrument,
+  email,
+  created_at
 `
 
 type CreateStudentParams struct {
@@ -87,8 +103,10 @@ func (q *Queries) CreateStudent(ctx context.Context, arg CreateStudentParams) (C
 }
 
 const createStudentParent = `-- name: CreateStudentParent :exec
-INSERT INTO students.students_parents (student_id, parent_id)
-VALUES ($1, $2)
+INSERT INTO
+  students.students_parents (student_id, parent_id)
+VALUES
+  ($1, $2)
 `
 
 type CreateStudentParentParams struct {
@@ -103,8 +121,11 @@ func (q *Queries) CreateStudentParent(ctx context.Context, arg CreateStudentPare
 }
 
 const createStudentStatus = `-- name: CreateStudentStatus :one
-INSERT INTO students.student_status_history (student_id, is_active)
-VALUES ($1, $2) RETURNING
+INSERT INTO
+  students.student_status_history (student_id, is_active)
+VALUES
+  ($1, $2)
+RETURNING
   id, student_id, is_active, created_at
 `
 
@@ -128,9 +149,14 @@ func (q *Queries) CreateStudentStatus(ctx context.Context, arg CreateStudentStat
 
 const deleteStudent = `-- name: DeleteStudent :one
 UPDATE students.students
-SET deleted_at = CURRENT_TIMESTAMP
-WHERE id = $1
-  AND deleted_at IS NULL RETURNING id, deleted_at
+SET
+  deleted_at = CURRENT_TIMESTAMP
+WHERE
+  id = $1
+  AND deleted_at IS NULL
+RETURNING
+  id,
+  deleted_at
 `
 
 type DeleteStudentRow struct {
@@ -146,22 +172,34 @@ func (q *Queries) DeleteStudent(ctx context.Context, id uuid.UUID) (DeleteStuden
 	return i, err
 }
 
-const deleteStudentParent = `-- name: DeleteStudentParent :execrows
-WITH unlinked AS (
-DELETE FROM students.students_parents AS link
-WHERE link.student_id = $1
-  AND link.parent_id = $2
-    RETURNING link.parent_id
-)
-DELETE FROM students.parents p
-    USING unlinked u
-WHERE p.id = u.parent_id
-  AND NOT EXISTS (
-    SELECT 1
-    FROM students.students_parents sp
-    WHERE sp.parent_id = u.parent_id
-  AND sp.student_id <> $1
-    )
+const deleteStudentParent = `-- name: DeleteStudentParent :one
+WITH
+  unlinked AS (
+    DELETE FROM students.students_parents AS link
+    WHERE
+      link.student_id = $1
+      AND link.parent_id = $2
+    RETURNING
+      link.parent_id
+  ),
+  orphaned AS (
+    DELETE FROM students.parents p USING unlinked u
+    WHERE
+      p.id = u.parent_id
+      AND NOT EXISTS (
+        SELECT
+          1
+        FROM
+          students.students_parents sp
+        WHERE
+          sp.parent_id = u.parent_id
+          AND sp.student_id <> $1
+      )
+  )
+SELECT
+  count(*)
+FROM
+  unlinked
 `
 
 type DeleteStudentParentParams struct {
@@ -170,19 +208,29 @@ type DeleteStudentParentParams struct {
 }
 
 // Unlinks a parent from a student, removing the parent if no other student references them
+// Returns the number of links removed
 func (q *Queries) DeleteStudentParent(ctx context.Context, arg DeleteStudentParentParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteStudentParent, arg.StudentID, arg.ParentID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	row := q.db.QueryRow(ctx, deleteStudentParent, arg.StudentID, arg.ParentID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const getDeletedStudents = `-- name: GetDeletedStudents :many
-SELECT id, first_name, last_name, instrument, email, created_at, deleted_at
-FROM students.students
-WHERE deleted_at IS NOT NULL
-ORDER BY deleted_at DESC
+SELECT
+  id,
+  first_name,
+  last_name,
+  instrument,
+  email,
+  created_at,
+  deleted_at
+FROM
+  students.students
+WHERE
+  deleted_at IS NOT NULL
+ORDER BY
+  deleted_at DESC
 `
 
 // For an undo / archive view; only soft-deleted students
@@ -215,14 +263,17 @@ func (q *Queries) GetDeletedStudents(ctx context.Context) ([]StudentsStudent, er
 }
 
 const getParentsByStudentID = `-- name: GetParentsByStudentID :many
-SELECT p.id,
-       p.first_name,
-       p.last_name,
-       p.email,
-       p.phone_number
-FROM students.parents p
-         JOIN students.students_parents sp ON p.id = sp.parent_id
-WHERE sp.student_id = $1
+SELECT
+  p.id,
+  p.first_name,
+  p.last_name,
+  p.email,
+  p.phone_number
+FROM
+  students.parents p
+  JOIN students.students_parents sp ON p.id = sp.parent_id
+WHERE
+  sp.student_id = $1
 `
 
 // Retrieves parents for a specific student
@@ -253,23 +304,31 @@ func (q *Queries) GetParentsByStudentID(ctx context.Context, studentID uuid.UUID
 }
 
 const getStudent = `-- name: GetStudent :one
-SELECT s.id,
-       s.first_name,
-       s.last_name,
-       s.instrument,
-       s.email,
-       s.created_at,
-       COALESCE(sh.is_active, TRUE) AS is_active
-FROM students.students s
-         LEFT JOIN LATERAL (
-    SELECT is_active
-    FROM students.student_status_history
-    WHERE student_id = s.id
-    ORDER BY created_at DESC, id DESC
-        LIMIT 1
-    ) sh
-ON TRUE
-WHERE s.id = $1
+SELECT
+  s.id,
+  s.first_name,
+  s.last_name,
+  s.instrument,
+  s.email,
+  s.created_at,
+  COALESCE(sh.is_active, TRUE) AS is_active
+FROM
+  students.students s
+  LEFT JOIN LATERAL (
+    SELECT
+      is_active
+    FROM
+      students.student_status_history
+    WHERE
+      student_id = s.id
+    ORDER BY
+      created_at DESC,
+      id DESC
+    LIMIT
+      1
+  ) sh ON TRUE
+WHERE
+  s.id = $1
   AND s.deleted_at IS NULL
 `
 
@@ -300,10 +359,17 @@ func (q *Queries) GetStudent(ctx context.Context, id uuid.UUID) (GetStudentRow, 
 }
 
 const getStudentStatus = `-- name: GetStudentStatus :one
-SELECT id, student_id, is_active, created_at
-FROM students.student_status_history
-WHERE student_id = $1
-ORDER BY created_at DESC, id DESC LIMIT 1
+SELECT
+  id, student_id, is_active, created_at
+FROM
+  students.student_status_history
+WHERE
+  student_id = $1
+ORDER BY
+  created_at DESC,
+  id DESC
+LIMIT
+  1
 `
 
 // Retrieves the status of a student
@@ -320,26 +386,34 @@ func (q *Queries) GetStudentStatus(ctx context.Context, studentID uuid.UUID) (St
 }
 
 const getStudents = `-- name: GetStudents :many
-SELECT s.id,
-       s.first_name,
-       s.last_name,
-       s.instrument,
-       s.email,
-       COALESCE(sh.is_active, TRUE) AS is_active
-FROM students.students s
-         LEFT JOIN LATERAL (
-    SELECT is_active
-    FROM students.student_status_history
-    WHERE student_id = s.id
-    ORDER BY created_at DESC, id DESC
-        LIMIT 1
-  ) sh
-ON TRUE
-WHERE s.deleted_at IS NULL
+SELECT
+  s.id,
+  s.first_name,
+  s.last_name,
+  s.instrument,
+  s.email,
+  COALESCE(sh.is_active, TRUE) AS is_active
+FROM
+  students.students s
+  LEFT JOIN LATERAL (
+    SELECT
+      is_active
+    FROM
+      students.student_status_history
+    WHERE
+      student_id = s.id
+    ORDER BY
+      created_at DESC,
+      id DESC
+    LIMIT
+      1
+  ) sh ON TRUE
+WHERE
+  s.deleted_at IS NULL
 ORDER BY
-    COALESCE (sh.is_active, TRUE) DESC,
-    s.last_name ASC NULLS LAST,
-    s.first_name ASC
+  COALESCE(sh.is_active, TRUE) DESC,
+  s.last_name ASC NULLS LAST,
+  s.first_name ASC
 `
 
 type GetStudentsRow struct {
@@ -381,9 +455,18 @@ func (q *Queries) GetStudents(ctx context.Context) ([]GetStudentsRow, error) {
 
 const restoreStudent = `-- name: RestoreStudent :one
 UPDATE students.students
-SET deleted_at = NULL
-WHERE id = $1
-  AND deleted_at IS NOT NULL RETURNING id, first_name, last_name, instrument, email, created_at
+SET
+  deleted_at = NULL
+WHERE
+  id = $1
+  AND deleted_at IS NOT NULL
+RETURNING
+  id,
+  first_name,
+  last_name,
+  instrument,
+  email,
+  created_at
 `
 
 type RestoreStudentRow struct {
@@ -412,15 +495,31 @@ func (q *Queries) RestoreStudent(ctx context.Context, id uuid.UUID) (RestoreStud
 
 const updateParent = `-- name: UpdateParent :one
 UPDATE students.parents
-SET first_name   = CASE
-                       WHEN $1::boolean THEN $2::text
-                       ELSE first_name END,
-    last_name    = CASE WHEN $3::boolean THEN $4::text ELSE last_name END,
-    email        = CASE WHEN $5::boolean THEN $6::text ELSE email END,
-    phone_number = CASE
-                       WHEN $7::boolean THEN $8::text
-                       ELSE phone_number END
-WHERE id = $9 RETURNING id, first_name, last_name, email, phone_number
+SET
+  first_name = CASE
+    WHEN $1::boolean THEN $2::text
+    ELSE first_name
+  END,
+  last_name = CASE
+    WHEN $3::boolean THEN $4::text
+    ELSE last_name
+  END,
+  email = CASE
+    WHEN $5::boolean THEN $6::text
+    ELSE email
+  END,
+  phone_number = CASE
+    WHEN $7::boolean THEN $8::text
+    ELSE phone_number
+  END
+WHERE
+  id = $9
+RETURNING
+  id,
+  first_name,
+  last_name,
+  email,
+  phone_number
 `
 
 type UpdateParentParams struct {
@@ -461,12 +560,33 @@ func (q *Queries) UpdateParent(ctx context.Context, arg UpdateParentParams) (Stu
 
 const updateStudent = `-- name: UpdateStudent :one
 UPDATE students.students
-SET first_name = CASE WHEN $1::boolean THEN $2::text ELSE first_name END,
-    last_name  = CASE WHEN $3::boolean THEN $4::text ELSE last_name END,
-    instrument = CASE WHEN $5::boolean THEN $6::text ELSE instrument END,
-    email      = CASE WHEN $7::boolean THEN $8::text ELSE email END
-WHERE id = $9
-  AND deleted_at IS NULL RETURNING id, first_name, last_name, instrument, email, created_at
+SET
+  first_name = CASE
+    WHEN $1::boolean THEN $2::text
+    ELSE first_name
+  END,
+  last_name = CASE
+    WHEN $3::boolean THEN $4::text
+    ELSE last_name
+  END,
+  instrument = CASE
+    WHEN $5::boolean THEN $6::text
+    ELSE instrument
+  END,
+  email = CASE
+    WHEN $7::boolean THEN $8::text
+    ELSE email
+  END
+WHERE
+  id = $9
+  AND deleted_at IS NULL
+RETURNING
+  id,
+  first_name,
+  last_name,
+  instrument,
+  email,
+  created_at
 `
 
 type UpdateStudentParams struct {

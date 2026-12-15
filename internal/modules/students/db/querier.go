@@ -22,6 +22,7 @@ type Querier interface {
 	// Soft-deletes a student; schedules and payments keep resolvable soft links
 	DeleteStudent(ctx context.Context, id uuid.UUID) (DeleteStudentRow, error)
 	// Unlinks a parent from a student, removing the parent if no other student references them
+	// Returns the number of links removed
 	DeleteStudentParent(ctx context.Context, arg DeleteStudentParentParams) (int64, error)
 	// For an undo / archive view; only soft-deleted students
 	GetDeletedStudents(ctx context.Context) ([]StudentsStudent, error)

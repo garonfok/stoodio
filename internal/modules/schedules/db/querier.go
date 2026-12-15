@@ -13,7 +13,7 @@ type Querier interface {
 	CreateDefaultAddress(ctx context.Context, arg CreateDefaultAddressParams) (SchedulesDefaultAddress, error)
 	// Inserts a new default online link and returns the created record
 	CreateDefaultOnlineMeetingLink(ctx context.Context, arg CreateDefaultOnlineMeetingLinkParams) (SchedulesDefaultOnlineLink, error)
-	// Inserts a new lesson occurence and returns the created record
+	// Inserts a new lesson occurrence and returns the created record
 	CreateLesson(ctx context.Context, arg CreateLessonParams) (SchedulesLessonOccurrence, error)
 	// Inserts a new address and returns the created record
 	CreateLessonAddress(ctx context.Context, arg CreateLessonAddressParams) (SchedulesLessonAddress, error)
@@ -22,9 +22,9 @@ type Querier interface {
 	// Inserts a new schedule and returns the created record
 	CreateSchedule(ctx context.Context, arg CreateScheduleParams) (SchedulesLessonSchedule, error)
 	// Removes a lesson from the database
-	DeleteLesson(ctx context.Context, id int32) error
+	DeleteLesson(ctx context.Context, id int64) error
 	// Removes a schedule from the database
-	DeleteSchedule(ctx context.Context, id int32) error
+	DeleteSchedule(ctx context.Context, id int64) error
 	// Retrieves the single most upcoming lesson
 	GetUpcomingLesson(ctx context.Context) (GetUpcomingLessonRow, error)
 	// Retrieves all future lessons happening this week ordered by scheduled date
