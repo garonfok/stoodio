@@ -186,13 +186,13 @@ WHERE
 RETURNING
   *;
 
--- name: DeleteSchedule :exec
+-- name: DeleteSchedule :execrows
 -- Removes a schedule from the database
 DELETE FROM schedules.lesson_schedules
 WHERE
   id = $1;
 
--- name: DeleteLesson :exec
+-- name: DeleteLesson :execrows
 -- Removes a lesson from the database
 DELETE FROM schedules.lesson_occurrences
 WHERE

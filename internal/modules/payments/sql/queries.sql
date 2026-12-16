@@ -81,10 +81,8 @@ WHERE
 RETURNING
   *;
 
--- name: DeleteBillingProfile :one
+-- name: DeleteBillingProfile :execrows
 -- Removes a billing profile from the database
 DELETE FROM payments.billing_profiles
 WHERE
-  id = sqlc.arg (id)
-RETURNING
-  id;
+  id = sqlc.arg (id);
