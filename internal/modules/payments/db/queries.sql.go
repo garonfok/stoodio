@@ -163,20 +163,19 @@ func (q *Queries) CreatePaymentMethodZelle(ctx context.Context, arg CreatePaymen
 	return i, err
 }
 
-const deleteBillingProfile = `-- name: DeleteBillingProfile :one
+const deleteBillingProfile = `-- name: DeleteBillingProfile :execrows
 DELETE FROM payments.billing_profiles
 WHERE
   id = $1
-RETURNING
-  id
 `
 
 // Removes a billing profile from the database
-func (q *Queries) DeleteBillingProfile(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, deleteBillingProfile, id)
-	var id_2 uuid.UUID
-	err := row.Scan(&id_2)
-	return id_2, err
+func (q *Queries) DeleteBillingProfile(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteBillingProfile, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getBillingProfileByStudent = `-- name: GetBillingProfileByStudent :one
@@ -207,11 +206,11 @@ const updateBillingProfile = `-- name: UpdateBillingProfile :one
 UPDATE payments.billing_profiles
 SET
   default_rate = CASE
-    WHEN $1::boolean THEN $2::NUMERIC(10, 2)
+    WHEN $1::BOOLEAN THEN $2::NUMERIC(10, 2)
     ELSE default_rate
   END,
   preferred_payment_method_id = CASE
-    WHEN $3::boolean THEN $4::UUID
+    WHEN $3::BOOLEAN THEN $4::UUID
     ELSE preferred_payment_method_id
   END
 WHERE

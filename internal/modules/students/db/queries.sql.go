@@ -502,19 +502,19 @@ const updateParent = `-- name: UpdateParent :one
 UPDATE students.parents
 SET
   first_name = CASE
-    WHEN $1::boolean THEN $2::text
+    WHEN $1::BOOLEAN THEN $2::TEXT
     ELSE first_name
   END,
   last_name = CASE
-    WHEN $3::boolean THEN $4::text
+    WHEN $3::BOOLEAN THEN $4::TEXT
     ELSE last_name
   END,
   email = CASE
-    WHEN $5::boolean THEN $6::text
+    WHEN $5::BOOLEAN THEN $6::TEXT
     ELSE email
   END,
   phone_number = CASE
-    WHEN $7::boolean THEN $8::text
+    WHEN $7::BOOLEAN THEN $8::TEXT
     ELSE phone_number
   END
 WHERE
@@ -567,19 +567,19 @@ const updateStudent = `-- name: UpdateStudent :one
 UPDATE students.students
 SET
   first_name = CASE
-    WHEN $1::boolean THEN $2::text
+    WHEN $1::BOOLEAN THEN $2::TEXT
     ELSE first_name
   END,
   last_name = CASE
-    WHEN $3::boolean THEN $4::text
+    WHEN $3::BOOLEAN THEN $4::TEXT
     ELSE last_name
   END,
   instrument = CASE
-    WHEN $5::boolean THEN $6::text
+    WHEN $5::BOOLEAN THEN $6::TEXT
     ELSE instrument
   END,
   email = CASE
-    WHEN $7::boolean THEN $8::text
+    WHEN $7::BOOLEAN THEN $8::TEXT
     ELSE email
   END
 WHERE

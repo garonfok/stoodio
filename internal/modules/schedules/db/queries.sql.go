@@ -256,35 +256,41 @@ func (q *Queries) CreateSchedule(ctx context.Context, arg CreateScheduleParams) 
 	return i, err
 }
 
-const deleteLesson = `-- name: DeleteLesson :exec
+const deleteLesson = `-- name: DeleteLesson :execrows
 DELETE FROM schedules.lesson_occurrences
 WHERE
   id = $1
 `
 
 // Removes a lesson from the database
-func (q *Queries) DeleteLesson(ctx context.Context, id int64) error {
-	_, err := q.db.Exec(ctx, deleteLesson, id)
-	return err
+func (q *Queries) DeleteLesson(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteLesson, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
-const deleteSchedule = `-- name: DeleteSchedule :exec
+const deleteSchedule = `-- name: DeleteSchedule :execrows
 DELETE FROM schedules.lesson_schedules
 WHERE
   id = $1
 `
 
 // Removes a schedule from the database
-func (q *Queries) DeleteSchedule(ctx context.Context, id int64) error {
-	_, err := q.db.Exec(ctx, deleteSchedule, id)
-	return err
+func (q *Queries) DeleteSchedule(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSchedule, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getUpcomingLesson = `-- name: GetUpcomingLesson :one
 SELECT
   o.id, o.schedule_id, o.student_id, o.scheduled_date, o.status, o.notes, o.lesson_format, o.created_at, o.updated_at,
-  s.lesson_format,
   l.link AS online_link,
+  a.address_name,
   a.line_1 AS address_line_1,
   a.line_2 AS address_line_2,
   a.locality AS address_locality,
@@ -292,11 +298,11 @@ SELECT
   a.postal_code AS address_postal_code
 FROM
   schedules.lesson_occurrences o
-  LEFT JOIN schedules.lesson_schedules s ON o.schedule_id = s.id
-  LEFT JOIN schedules.lesson_online_link l ON s.id = l.schedule_id
-  LEFT JOIN schedules.lesson_address a ON s.id = a.schedule_id
+  LEFT JOIN schedules.lesson_online_link l ON o.id = l.lesson_id
+  LEFT JOIN schedules.lesson_address a ON o.id = a.lesson_id
 WHERE
   o.scheduled_date > CURRENT_TIMESTAMP
+  AND o.status = 'scheduled'
 ORDER BY
   o.scheduled_date ASC
 LIMIT
@@ -304,22 +310,22 @@ LIMIT
 `
 
 type GetUpcomingLessonRow struct {
-	ID                int64                  `json:"id"`
-	ScheduleID        *int64                 `json:"schedule_id"`
-	StudentID         uuid.UUID              `json:"student_id"`
-	ScheduledDate     time.Time              `json:"scheduled_date"`
-	Status            SchedulesLessonStatus  `json:"status"`
-	Notes             *string                `json:"notes"`
-	LessonFormat      SchedulesLessonFormat  `json:"lesson_format"`
-	CreatedAt         time.Time              `json:"created_at"`
-	UpdatedAt         time.Time              `json:"updated_at"`
-	LessonFormat_2    *SchedulesLessonFormat `json:"lesson_format_2"`
-	OnlineLink        *string                `json:"online_link"`
-	AddressLine1      *string                `json:"address_line_1"`
-	AddressLine2      *string                `json:"address_line_2"`
-	AddressLocality   *string                `json:"address_locality"`
-	AddressAdminArea  *string                `json:"address_admin_area"`
-	AddressPostalCode *string                `json:"address_postal_code"`
+	ID                int64                 `json:"id"`
+	ScheduleID        *int64                `json:"schedule_id"`
+	StudentID         uuid.UUID             `json:"student_id"`
+	ScheduledDate     time.Time             `json:"scheduled_date"`
+	Status            SchedulesLessonStatus `json:"status"`
+	Notes             *string               `json:"notes"`
+	LessonFormat      SchedulesLessonFormat `json:"lesson_format"`
+	CreatedAt         time.Time             `json:"created_at"`
+	UpdatedAt         time.Time             `json:"updated_at"`
+	OnlineLink        *string               `json:"online_link"`
+	AddressName       *string               `json:"address_name"`
+	AddressLine1      *string               `json:"address_line_1"`
+	AddressLine2      *string               `json:"address_line_2"`
+	AddressLocality   *string               `json:"address_locality"`
+	AddressAdminArea  *string               `json:"address_admin_area"`
+	AddressPostalCode *string               `json:"address_postal_code"`
 }
 
 // Retrieves the single most upcoming lesson
@@ -336,8 +342,8 @@ func (q *Queries) GetUpcomingLesson(ctx context.Context) (GetUpcomingLessonRow, 
 		&i.LessonFormat,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.LessonFormat_2,
 		&i.OnlineLink,
+		&i.AddressName,
 		&i.AddressLine1,
 		&i.AddressLine2,
 		&i.AddressLocality,
@@ -347,30 +353,61 @@ func (q *Queries) GetUpcomingLesson(ctx context.Context) (GetUpcomingLessonRow, 
 	return i, err
 }
 
-const getUpcomingWeeksLessons = `-- name: GetUpcomingWeeksLessons :many
+const listLessonsBetween = `-- name: ListLessonsBetween :many
 SELECT
-  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at
+  o.id, o.schedule_id, o.student_id, o.scheduled_date, o.status, o.notes, o.lesson_format, o.created_at, o.updated_at,
+  l.link AS online_link,
+  a.address_name,
+  a.line_1 AS address_line_1,
+  a.line_2 AS address_line_2,
+  a.locality AS address_locality,
+  a.administrative_area AS address_admin_area,
+  a.postal_code AS address_postal_code
 FROM
-  schedules.lesson_occurrences
+  schedules.lesson_occurrences o
+  LEFT JOIN schedules.lesson_online_link l ON o.id = l.lesson_id
+  LEFT JOIN schedules.lesson_address a ON o.id = a.lesson_id
 WHERE
-  scheduled_date > CURRENT_TIMESTAMP
-  AND scheduled_date < DATE_TRUNC('week', CURRENT_TIMESTAMP) + INTERVAL '7 days'
+  o.scheduled_date >= $1
+  AND o.scheduled_date < $2
 ORDER BY
-  scheduled_date ASC
-LIMIT
-  1
+  o.scheduled_date ASC
 `
 
-// Retrieves all future lessons happening this week ordered by scheduled date
-func (q *Queries) GetUpcomingWeeksLessons(ctx context.Context) ([]SchedulesLessonOccurrence, error) {
-	rows, err := q.db.Query(ctx, getUpcomingWeeksLessons)
+type ListLessonsBetweenParams struct {
+	StartsAt time.Time `json:"starts_at"`
+	EndsAt   time.Time `json:"ends_at"`
+}
+
+type ListLessonsBetweenRow struct {
+	ID                int64                 `json:"id"`
+	ScheduleID        *int64                `json:"schedule_id"`
+	StudentID         uuid.UUID             `json:"student_id"`
+	ScheduledDate     time.Time             `json:"scheduled_date"`
+	Status            SchedulesLessonStatus `json:"status"`
+	Notes             *string               `json:"notes"`
+	LessonFormat      SchedulesLessonFormat `json:"lesson_format"`
+	CreatedAt         time.Time             `json:"created_at"`
+	UpdatedAt         time.Time             `json:"updated_at"`
+	OnlineLink        *string               `json:"online_link"`
+	AddressName       *string               `json:"address_name"`
+	AddressLine1      *string               `json:"address_line_1"`
+	AddressLine2      *string               `json:"address_line_2"`
+	AddressLocality   *string               `json:"address_locality"`
+	AddressAdminArea  *string               `json:"address_admin_area"`
+	AddressPostalCode *string               `json:"address_postal_code"`
+}
+
+// Retrieves all lessons happening between two timestamps
+func (q *Queries) ListLessonsBetween(ctx context.Context, arg ListLessonsBetweenParams) ([]ListLessonsBetweenRow, error) {
+	rows, err := q.db.Query(ctx, listLessonsBetween, arg.StartsAt, arg.EndsAt)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []SchedulesLessonOccurrence{}
+	items := []ListLessonsBetweenRow{}
 	for rows.Next() {
-		var i SchedulesLessonOccurrence
+		var i ListLessonsBetweenRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ScheduleID,
@@ -381,6 +418,13 @@ func (q *Queries) GetUpcomingWeeksLessons(ctx context.Context) ([]SchedulesLesso
 			&i.LessonFormat,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OnlineLink,
+			&i.AddressName,
+			&i.AddressLine1,
+			&i.AddressLine2,
+			&i.AddressLocality,
+			&i.AddressAdminArea,
+			&i.AddressPostalCode,
 		); err != nil {
 			return nil, err
 		}
@@ -392,84 +436,63 @@ func (q *Queries) GetUpcomingWeeksLessons(ctx context.Context) ([]SchedulesLesso
 	return items, nil
 }
 
-const updateAddress = `-- name: UpdateAddress :one
-UPDATE schedules.lesson_address
-SET
-  address_name = $2,
-  line_1 = $3,
-  line_2 = $4,
-  locality = $5,
-  administrative_area = $6
-WHERE
-  lesson_id = $1
-RETURNING
-  lesson_id, address_name, line_1, line_2, locality, administrative_area, postal_code
-`
-
-type UpdateAddressParams struct {
-	LessonID           int64   `json:"lesson_id"`
-	AddressName        *string `json:"address_name"`
-	Line1              string  `json:"line_1"`
-	Line2              *string `json:"line_2"`
-	Locality           string  `json:"locality"`
-	AdministrativeArea string  `json:"administrative_area"`
-}
-
-// Updates a new address and returns the created record
-func (q *Queries) UpdateAddress(ctx context.Context, arg UpdateAddressParams) (SchedulesLessonAddress, error) {
-	row := q.db.QueryRow(ctx, updateAddress,
-		arg.LessonID,
-		arg.AddressName,
-		arg.Line1,
-		arg.Line2,
-		arg.Locality,
-		arg.AdministrativeArea,
-	)
-	var i SchedulesLessonAddress
-	err := row.Scan(
-		&i.LessonID,
-		&i.AddressName,
-		&i.Line1,
-		&i.Line2,
-		&i.Locality,
-		&i.AdministrativeArea,
-		&i.PostalCode,
-	)
-	return i, err
-}
-
 const updateLesson = `-- name: UpdateLesson :one
 UPDATE schedules.lesson_occurrences
 SET
-  schedule_id = $2,
-  student_id = $3,
-  scheduled_date = $4,
-  status = $5,
-  notes = $6
+  schedule_id = CASE
+    WHEN $1::BOOLEAN THEN $2::BIGINT
+    ELSE schedule_id
+  END,
+  scheduled_date = CASE
+    WHEN $3::BOOLEAN THEN $4::TIMESTAMPTZ
+    ELSE scheduled_date
+  END,
+  status = CASE
+    WHEN $5::BOOLEAN THEN $6::schedules.lesson_status
+    ELSE status
+  END,
+  notes = CASE
+    WHEN $7::BOOLEAN THEN $8::TEXT
+    ELSE notes
+  END,
+  lesson_format = CASE
+    WHEN $9::BOOLEAN THEN $10::schedules.lesson_format
+    ELSE lesson_format
+  END
 WHERE
-  id = $1
+  id = $11
 RETURNING
   id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at
 `
 
 type UpdateLessonParams struct {
-	ID            int64                 `json:"id"`
-	ScheduleID    *int64                `json:"schedule_id"`
-	StudentID     uuid.UUID             `json:"student_id"`
-	ScheduledDate time.Time             `json:"scheduled_date"`
-	Status        SchedulesLessonStatus `json:"status"`
-	Notes         *string               `json:"notes"`
+	UpdateScheduleID    bool                  `json:"update_schedule_id"`
+	ScheduleID          *int64                `json:"schedule_id"`
+	UpdateScheduledDate bool                  `json:"update_scheduled_date"`
+	ScheduledDate       time.Time             `json:"scheduled_date"`
+	UpdateStatus        bool                  `json:"update_status"`
+	Status              SchedulesLessonStatus `json:"status"`
+	UpdateNotes         bool                  `json:"update_notes"`
+	Notes               *string               `json:"notes"`
+	UpdateLessonFormat  bool                  `json:"update_lesson_format"`
+	LessonFormat        SchedulesLessonFormat `json:"lesson_format"`
+	ID                  int64                 `json:"id"`
 }
 
-// Updates a new lesson occurence and returns the created record
+// Updates a lesson occurence and returns the updated record
 func (q *Queries) UpdateLesson(ctx context.Context, arg UpdateLessonParams) (SchedulesLessonOccurrence, error) {
 	row := q.db.QueryRow(ctx, updateLesson,
-		arg.ID,
+		arg.UpdateScheduleID,
 		arg.ScheduleID,
-		arg.StudentID,
+		arg.UpdateScheduledDate,
 		arg.ScheduledDate,
+		arg.UpdateStatus,
 		arg.Status,
+		arg.UpdateNotes,
 		arg.Notes,
+		arg.UpdateLessonFormat,
+		arg.LessonFormat,
+		arg.ID,
 	)
 	var i SchedulesLessonOccurrence
 	err := row.Scan(
@@ -482,6 +505,85 @@ func (q *Queries) UpdateLesson(ctx context.Context, arg UpdateLessonParams) (Sch
 		&i.LessonFormat,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateLessonAddress = `-- name: UpdateLessonAddress :one
+UPDATE schedules.lesson_address
+SET
+  address_name = CASE
+    WHEN $1::BOOLEAN THEN $2::TEXT
+    ELSE address_name
+  END,
+  line_1 = CASE
+    WHEN $3::BOOLEAN THEN $4::TEXT
+    ELSE line_1
+  END,
+  line_2 = CASE
+    WHEN $5::BOOLEAN THEN $6::TEXT
+    ELSE line_2
+  END,
+  locality = CASE
+    WHEN $7::BOOLEAN THEN $8::TEXT
+    ELSE locality
+  END,
+  administrative_area = CASE
+    WHEN $9::BOOLEAN THEN $10::CHAR(2)
+    ELSE administrative_area
+  END,
+  postal_code = CASE
+    WHEN $11::BOOLEAN THEN $12::TEXT
+    ELSE postal_code
+  END
+WHERE
+  lesson_id = $13
+RETURNING
+  lesson_id, address_name, line_1, line_2, locality, administrative_area, postal_code
+`
+
+type UpdateLessonAddressParams struct {
+	UpdateAddressName        bool    `json:"update_address_name"`
+	AddressName              *string `json:"address_name"`
+	UpdateLine1              bool    `json:"update_line_1"`
+	Line1                    string  `json:"line_1"`
+	UpdateLine2              bool    `json:"update_line_2"`
+	Line2                    *string `json:"line_2"`
+	UpdateLocality           bool    `json:"update_locality"`
+	Locality                 string  `json:"locality"`
+	UpdateAdministrativeArea bool    `json:"update_administrative_area"`
+	AdministrativeArea       string  `json:"administrative_area"`
+	UpdatePostalCode         bool    `json:"update_postal_code"`
+	PostalCode               *string `json:"postal_code"`
+	LessonID                 int64   `json:"lesson_id"`
+}
+
+// Updates a lesson's address and returns the updated record
+func (q *Queries) UpdateLessonAddress(ctx context.Context, arg UpdateLessonAddressParams) (SchedulesLessonAddress, error) {
+	row := q.db.QueryRow(ctx, updateLessonAddress,
+		arg.UpdateAddressName,
+		arg.AddressName,
+		arg.UpdateLine1,
+		arg.Line1,
+		arg.UpdateLine2,
+		arg.Line2,
+		arg.UpdateLocality,
+		arg.Locality,
+		arg.UpdateAdministrativeArea,
+		arg.AdministrativeArea,
+		arg.UpdatePostalCode,
+		arg.PostalCode,
+		arg.LessonID,
+	)
+	var i SchedulesLessonAddress
+	err := row.Scan(
+		&i.LessonID,
+		&i.AddressName,
+		&i.Line1,
+		&i.Line2,
+		&i.Locality,
+		&i.AdministrativeArea,
+		&i.PostalCode,
 	)
 	return i, err
 }
@@ -513,23 +615,23 @@ const updateSchedule = `-- name: UpdateSchedule :one
 UPDATE schedules.lesson_schedules
 SET
   day_of_week = CASE
-    WHEN $1::boolean THEN $2::schedules.day_of_week
+    WHEN $1::BOOLEAN THEN $2::schedules.day_of_week
     ELSE day_of_week
   END,
   start_time = CASE
-    WHEN $3::boolean THEN $4::time
+    WHEN $3::BOOLEAN THEN $4::TIME
     ELSE start_time
   END,
   timezone = CASE
-    WHEN $5::boolean THEN $6::text
+    WHEN $5::BOOLEAN THEN $6::TEXT
     ELSE timezone
   END,
   duration_mins = CASE
-    WHEN $7::boolean THEN $8::int
+    WHEN $7::BOOLEAN THEN $8::INT
     ELSE duration_mins
   END,
   lesson_format = CASE
-    WHEN $9::boolean THEN $10::schedules.lesson_format
+    WHEN $9::BOOLEAN THEN $10::schedules.lesson_format
     ELSE lesson_format
   END
 WHERE
@@ -552,7 +654,7 @@ type UpdateScheduleParams struct {
 	ID                 int64                 `json:"id"`
 }
 
-// Updates a new schedule and returns the created record
+// Updates a schedule and returns the updated record
 func (q *Queries) UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) (SchedulesLessonSchedule, error) {
 	row := q.db.QueryRow(ctx, updateSchedule,
 		arg.UpdateDow,

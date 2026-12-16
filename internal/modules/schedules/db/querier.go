@@ -22,20 +22,20 @@ type Querier interface {
 	// Inserts a new schedule and returns the created record
 	CreateSchedule(ctx context.Context, arg CreateScheduleParams) (SchedulesLessonSchedule, error)
 	// Removes a lesson from the database
-	DeleteLesson(ctx context.Context, id int64) error
+	DeleteLesson(ctx context.Context, id int64) (int64, error)
 	// Removes a schedule from the database
-	DeleteSchedule(ctx context.Context, id int64) error
+	DeleteSchedule(ctx context.Context, id int64) (int64, error)
 	// Retrieves the single most upcoming lesson
 	GetUpcomingLesson(ctx context.Context) (GetUpcomingLessonRow, error)
-	// Retrieves all future lessons happening this week ordered by scheduled date
-	GetUpcomingWeeksLessons(ctx context.Context) ([]SchedulesLessonOccurrence, error)
-	// Updates a new address and returns the created record
-	UpdateAddress(ctx context.Context, arg UpdateAddressParams) (SchedulesLessonAddress, error)
-	// Updates a new lesson occurence and returns the created record
+	// Retrieves all lessons happening between two timestamps
+	ListLessonsBetween(ctx context.Context, arg ListLessonsBetweenParams) ([]ListLessonsBetweenRow, error)
+	// Updates a lesson occurence and returns the updated record
 	UpdateLesson(ctx context.Context, arg UpdateLessonParams) (SchedulesLessonOccurrence, error)
+	// Updates a lesson's address and returns the updated record
+	UpdateLessonAddress(ctx context.Context, arg UpdateLessonAddressParams) (SchedulesLessonAddress, error)
 	// Updates an online meeting link
 	UpdateOnlineMeetingLink(ctx context.Context, arg UpdateOnlineMeetingLinkParams) (SchedulesLessonOnlineLink, error)
-	// Updates a new schedule and returns the created record
+	// Updates a schedule and returns the updated record
 	UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) (SchedulesLessonSchedule, error)
 }
 
