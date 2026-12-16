@@ -121,13 +121,13 @@ FROM
   LEFT JOIN schedules.lesson_online_link l ON o.id = l.lesson_id
   LEFT JOIN schedules.lesson_address a ON o.id = a.lesson_id
 WHERE
-  o.scheduled_date >= sqlc.arg('starts_at')
-  AND o.scheduled_date < sqlc.arg('ends_at')
+  o.scheduled_date >= sqlc.arg ('starts_at')
+  AND o.scheduled_date < sqlc.arg ('ends_at')
 ORDER BY
   o.scheduled_date ASC;
 
 -- name: UpdateSchedule :one
--- Updates a new schedule and returns the created record
+-- Updates a schedule and returns the updated record
 UPDATE schedules.lesson_schedules
 SET
   day_of_week = CASE
@@ -165,31 +165,65 @@ WHERE
 RETURNING
   *;
 
--- name: UpdateAddress :one
--- Updates a new address and returns the created record
+-- name: UpdateLessonAddress :one
+-- Updates a lesson's address and returns the updated record
 UPDATE schedules.lesson_address
 SET
-  address_name = $2,
-  line_1 = $3,
-  line_2 = $4,
-  locality = $5,
-  administrative_area = $6
+  address_name = CASE
+    WHEN sqlc.arg ('update_address_name')::boolean THEN sqlc.narg ('address_name')::text
+    ELSE address_name
+  END,
+  line_1 = CASE
+    WHEN sqlc.arg ('update_line_1')::BOOLEAN THEN sqlc.arg ('line_1')::TEXT
+    ELSE line_1
+  END,
+  line_2 = CASE
+    WHEN sqlc.arg ('update_line_2')::BOOLEAN THEN sqlc.narg ('line_2')::TEXT
+    ELSE line_2
+  END,
+  locality = CASE
+    WHEN sqlc.arg ('update_locality')::BOOLEAN THEN sqlc.arg ('locality')::TEXT
+    ELSE locality
+  END,
+  administrative_area = CASE
+    WHEN sqlc.arg ('update_administrative_area')::BOOLEAN THEN sqlc.arg ('administrative_area')::CHAR(2)
+    ELSE administrative_area
+  END,
+  postal_code = CASE
+    WHEN sqlc.arg ('update_postal_code')::BOOLEAN THEN sqlc.narg ('postal_code')::TEXT
+    ELSE postal_code
+  END
 WHERE
-  lesson_id = $1
+  lesson_id = sqlc.arg ('lesson_id')
 RETURNING
   *;
 
 -- name: UpdateLesson :one
--- Updates a new lesson occurence and returns the created record
+-- Updates a lesson occurence and returns the updated record
 UPDATE schedules.lesson_occurrences
 SET
-  schedule_id = $2,
-  student_id = $3,
-  scheduled_date = $4,
-  status = $5,
-  notes = $6
+  schedule_id = CASE
+    WHEN sqlc.arg ('update_schedule_id')::BOOLEAN THEN sqlc.narg ('schedule_id')::BIGINT
+    ELSE schedule_id
+  END,
+  scheduled_date = CASE
+    WHEN sqlc.arg ('update_scheduled_date')::BOOLEAN THEN sqlc.arg ('scheduled_date')::TIMESTAMPTZ
+    ELSE scheduled_date
+  END,
+  status = CASE
+    WHEN sqlc.arg ('update_status')::BOOLEAN THEN sqlc.arg ('status')::schedules.lesson_status
+    ELSE status
+  END,
+  notes = CASE
+    WHEN sqlc.arg ('update_notes')::BOOLEAN THEN sqlc.narg ('notes')::TEXT
+    ELSE notes
+  END,
+  lesson_format = CASE
+    WHEN sqlc.arg ('update_lesson_format')::BOOLEAN THEN sqlc.arg ('lesson_format')::schedules.lesson_format
+    ELSE lesson_format
+  END
 WHERE
-  id = $1
+  id = sqlc.arg ('id')
 RETURNING
   *;
 
