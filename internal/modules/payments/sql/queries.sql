@@ -117,3 +117,8 @@ DELETE FROM payments.billing_profiles
 WHERE
   id = sqlc.arg (id);
 
+-- name: DeletePaymentMethod :execrows
+-- Removes a payment method and its details; clears it as the preferred method if needed
+DELETE FROM payments.payment_methods
+WHERE
+  id = sqlc.arg (id);
