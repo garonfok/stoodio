@@ -121,8 +121,8 @@ FROM
   LEFT JOIN schedules.lesson_online_link l ON o.id = l.lesson_id
   LEFT JOIN schedules.lesson_address a ON o.id = a.lesson_id
 WHERE
-  o.scheduled_date >= sqlc.arg ('starts_at')
-  AND o.scheduled_date < sqlc.arg ('ends_at')
+  o.scheduled_date >= sqlc.arg (starts_at)
+  AND o.scheduled_date < sqlc.arg (ends_at)
 ORDER BY
   o.scheduled_date ASC;
 
@@ -131,23 +131,23 @@ ORDER BY
 UPDATE schedules.lesson_schedules
 SET
   day_of_week = CASE
-    WHEN sqlc.arg ('update_dow')::BOOLEAN THEN sqlc.arg ('day_of_week')::schedules.day_of_week
+    WHEN sqlc.arg (update_dow)::BOOLEAN THEN sqlc.arg (day_of_week)::schedules.day_of_week
     ELSE day_of_week
   END,
   start_time = CASE
-    WHEN sqlc.arg ('update_start_time')::BOOLEAN THEN sqlc.arg ('start_time')::TIME
+    WHEN sqlc.arg (update_start_time)::BOOLEAN THEN sqlc.arg (start_time)::TIME
     ELSE start_time
   END,
   timezone = CASE
-    WHEN sqlc.arg ('update_timezone')::BOOLEAN THEN sqlc.arg ('timezone')::TEXT
+    WHEN sqlc.arg (update_timezone)::BOOLEAN THEN sqlc.arg (timezone)::TEXT
     ELSE timezone
   END,
   duration_mins = CASE
-    WHEN sqlc.arg ('update_duration_mins')::BOOLEAN THEN sqlc.arg ('duration_mins')::INT
+    WHEN sqlc.arg (update_duration_mins)::BOOLEAN THEN sqlc.arg (duration_mins)::INT
     ELSE duration_mins
   END,
   lesson_format = CASE
-    WHEN sqlc.arg ('update_lesson_format')::BOOLEAN THEN sqlc.arg ('lesson_format')::schedules.lesson_format
+    WHEN sqlc.arg (update_lesson_format)::BOOLEAN THEN sqlc.arg (lesson_format)::schedules.lesson_format
     ELSE lesson_format
   END
 WHERE
@@ -170,31 +170,31 @@ RETURNING
 UPDATE schedules.lesson_address
 SET
   address_name = CASE
-    WHEN sqlc.arg ('update_address_name')::BOOLEAN THEN sqlc.narg ('address_name')::TEXT
+    WHEN sqlc.arg (update_address_name)::BOOLEAN THEN sqlc.narg (address_name)::TEXT
     ELSE address_name
   END,
   line_1 = CASE
-    WHEN sqlc.arg ('update_line_1')::BOOLEAN THEN sqlc.arg ('line_1')::TEXT
+    WHEN sqlc.arg (update_line_1)::BOOLEAN THEN sqlc.arg (line_1)::TEXT
     ELSE line_1
   END,
   line_2 = CASE
-    WHEN sqlc.arg ('update_line_2')::BOOLEAN THEN sqlc.narg ('line_2')::TEXT
+    WHEN sqlc.arg (update_line_2)::BOOLEAN THEN sqlc.narg (line_2)::TEXT
     ELSE line_2
   END,
   locality = CASE
-    WHEN sqlc.arg ('update_locality')::BOOLEAN THEN sqlc.arg ('locality')::TEXT
+    WHEN sqlc.arg (update_locality)::BOOLEAN THEN sqlc.arg (locality)::TEXT
     ELSE locality
   END,
   administrative_area = CASE
-    WHEN sqlc.arg ('update_administrative_area')::BOOLEAN THEN sqlc.arg ('administrative_area')::CHAR(2)
+    WHEN sqlc.arg (update_administrative_area)::BOOLEAN THEN sqlc.arg (administrative_area)::CHAR(2)
     ELSE administrative_area
   END,
   postal_code = CASE
-    WHEN sqlc.arg ('update_postal_code')::BOOLEAN THEN sqlc.narg ('postal_code')::TEXT
+    WHEN sqlc.arg (update_postal_code)::BOOLEAN THEN sqlc.narg (postal_code)::TEXT
     ELSE postal_code
   END
 WHERE
-  lesson_id = sqlc.arg ('lesson_id')
+  lesson_id = sqlc.arg (lesson_id)
 RETURNING
   *;
 
@@ -203,27 +203,27 @@ RETURNING
 UPDATE schedules.lesson_occurrences
 SET
   schedule_id = CASE
-    WHEN sqlc.arg ('update_schedule_id')::BOOLEAN THEN sqlc.narg ('schedule_id')::BIGINT
+    WHEN sqlc.arg (update_schedule_id)::BOOLEAN THEN sqlc.narg (schedule_id)::BIGINT
     ELSE schedule_id
   END,
   scheduled_date = CASE
-    WHEN sqlc.arg ('update_scheduled_date')::BOOLEAN THEN sqlc.arg ('scheduled_date')::TIMESTAMPTZ
+    WHEN sqlc.arg (update_scheduled_date)::BOOLEAN THEN sqlc.arg (scheduled_date)::TIMESTAMPTZ
     ELSE scheduled_date
   END,
   status = CASE
-    WHEN sqlc.arg ('update_status')::BOOLEAN THEN sqlc.arg ('status')::schedules.lesson_status
+    WHEN sqlc.arg (update_status)::BOOLEAN THEN sqlc.arg (status)::schedules.lesson_status
     ELSE status
   END,
   notes = CASE
-    WHEN sqlc.arg ('update_notes')::BOOLEAN THEN sqlc.narg ('notes')::TEXT
+    WHEN sqlc.arg (update_notes)::BOOLEAN THEN sqlc.narg (notes)::TEXT
     ELSE notes
   END,
   lesson_format = CASE
-    WHEN sqlc.arg ('update_lesson_format')::BOOLEAN THEN sqlc.arg ('lesson_format')::schedules.lesson_format
+    WHEN sqlc.arg (update_lesson_format)::BOOLEAN THEN sqlc.arg (lesson_format)::schedules.lesson_format
     ELSE lesson_format
   END
 WHERE
-  id = sqlc.arg ('id')
+  id = sqlc.arg (id)
 RETURNING
   *;
 
@@ -231,10 +231,10 @@ RETURNING
 -- Removes a schedule from the database
 DELETE FROM schedules.lesson_schedules
 WHERE
-  id = $1;
+  id = sqlc.arg (id);
 
 -- name: DeleteLesson :execrows
 -- Removes a lesson from the database
 DELETE FROM schedules.lesson_occurrences
 WHERE
-  id = $1;
+  id = sqlc.arg (id);

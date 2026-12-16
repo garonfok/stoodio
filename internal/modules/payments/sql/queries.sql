@@ -69,11 +69,11 @@ WHERE
 UPDATE payments.billing_profiles
 SET
   default_rate = CASE
-    WHEN sqlc.arg ('update_default_rate')::BOOLEAN THEN sqlc.arg ('default_rate')::NUMERIC(10, 2)
+    WHEN sqlc.arg (update_default_rate)::BOOLEAN THEN sqlc.arg (default_rate)::NUMERIC(10, 2)
     ELSE default_rate
   END,
   preferred_payment_method_id = CASE
-    WHEN sqlc.arg ('update_preferred_payment_method_id')::BOOLEAN THEN sqlc.narg ('preferred_payment_method_id')::UUID
+    WHEN sqlc.arg (update_preferred_payment_method_id)::BOOLEAN THEN sqlc.narg (preferred_payment_method_id)::UUID
     ELSE preferred_payment_method_id
   END
 WHERE
