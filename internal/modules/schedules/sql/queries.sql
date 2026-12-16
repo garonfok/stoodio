@@ -131,23 +131,23 @@ ORDER BY
 UPDATE schedules.lesson_schedules
 SET
   day_of_week = CASE
-    WHEN sqlc.arg ('update_dow')::boolean THEN sqlc.arg ('day_of_week')::schedules.day_of_week
+    WHEN sqlc.arg ('update_dow')::BOOLEAN THEN sqlc.arg ('day_of_week')::schedules.day_of_week
     ELSE day_of_week
   END,
   start_time = CASE
-    WHEN sqlc.arg ('update_start_time')::boolean THEN sqlc.arg ('start_time')::time
+    WHEN sqlc.arg ('update_start_time')::BOOLEAN THEN sqlc.arg ('start_time')::TIME
     ELSE start_time
   END,
   timezone = CASE
-    WHEN sqlc.arg ('update_timezone')::boolean THEN sqlc.arg ('timezone')::text
+    WHEN sqlc.arg ('update_timezone')::BOOLEAN THEN sqlc.arg ('timezone')::TEXT
     ELSE timezone
   END,
   duration_mins = CASE
-    WHEN sqlc.arg ('update_duration_mins')::boolean THEN sqlc.arg ('duration_mins')::int
+    WHEN sqlc.arg ('update_duration_mins')::BOOLEAN THEN sqlc.arg ('duration_mins')::INT
     ELSE duration_mins
   END,
   lesson_format = CASE
-    WHEN sqlc.arg ('update_lesson_format')::boolean THEN sqlc.arg ('lesson_format')::schedules.lesson_format
+    WHEN sqlc.arg ('update_lesson_format')::BOOLEAN THEN sqlc.arg ('lesson_format')::schedules.lesson_format
     ELSE lesson_format
   END
 WHERE
@@ -170,7 +170,7 @@ RETURNING
 UPDATE schedules.lesson_address
 SET
   address_name = CASE
-    WHEN sqlc.arg ('update_address_name')::boolean THEN sqlc.narg ('address_name')::text
+    WHEN sqlc.arg ('update_address_name')::BOOLEAN THEN sqlc.narg ('address_name')::TEXT
     ELSE address_name
   END,
   line_1 = CASE

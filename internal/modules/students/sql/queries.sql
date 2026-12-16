@@ -157,19 +157,19 @@ ORDER BY
 UPDATE students.students
 SET
   first_name = CASE
-    WHEN sqlc.arg ('update_first_name')::boolean THEN sqlc.arg ('first_name')::text
+    WHEN sqlc.arg ('update_first_name')::BOOLEAN THEN sqlc.arg ('first_name')::TEXT
     ELSE first_name
   END,
   last_name = CASE
-    WHEN sqlc.arg ('update_last_name')::boolean THEN sqlc.narg ('last_name')::text
+    WHEN sqlc.arg ('update_last_name')::BOOLEAN THEN sqlc.narg ('last_name')::TEXT
     ELSE last_name
   END,
   instrument = CASE
-    WHEN sqlc.arg ('update_instrument')::boolean THEN sqlc.arg ('instrument')::text
+    WHEN sqlc.arg ('update_instrument')::BOOLEAN THEN sqlc.arg ('instrument')::TEXT
     ELSE instrument
   END,
   email = CASE
-    WHEN sqlc.arg ('update_email')::boolean THEN sqlc.narg ('email')::text
+    WHEN sqlc.arg ('update_email')::BOOLEAN THEN sqlc.narg ('email')::TEXT
     ELSE email
   END
 WHERE
@@ -216,19 +216,19 @@ RETURNING
 UPDATE students.parents
 SET
   first_name = CASE
-    WHEN sqlc.arg ('update_first_name')::boolean THEN sqlc.arg ('first_name')::text
+    WHEN sqlc.arg ('update_first_name')::BOOLEAN THEN sqlc.arg ('first_name')::TEXT
     ELSE first_name
   END,
   last_name = CASE
-    WHEN sqlc.arg ('update_last_name')::boolean THEN sqlc.narg ('last_name')::text
+    WHEN sqlc.arg ('update_last_name')::BOOLEAN THEN sqlc.narg ('last_name')::TEXT
     ELSE last_name
   END,
   email = CASE
-    WHEN sqlc.arg ('update_email')::boolean THEN sqlc.narg ('email')::text
+    WHEN sqlc.arg ('update_email')::BOOLEAN THEN sqlc.narg ('email')::TEXT
     ELSE email
   END,
   phone_number = CASE
-    WHEN sqlc.arg ('update_phone_number')::boolean THEN sqlc.narg ('phone_number')::text
+    WHEN sqlc.arg ('update_phone_number')::BOOLEAN THEN sqlc.narg ('phone_number')::TEXT
     ELSE phone_number
   END
 WHERE
