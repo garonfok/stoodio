@@ -23,8 +23,12 @@ type Querier interface {
 	CreatePaymentMethodZelle(ctx context.Context, arg CreatePaymentMethodZelleParams) (PaymentsPaymentMethodZelle, error)
 	// Removes a billing profile from the database
 	DeleteBillingProfile(ctx context.Context, id uuid.UUID) (int64, error)
+	// Removes a payment method and its details; clears it as the preferred method if needed
+	DeletePaymentMethod(ctx context.Context, id uuid.UUID) (int64, error)
 	// Retrieves a billing profile associated with a student
 	GetBillingProfileByStudent(ctx context.Context, studentID uuid.UUID) (PaymentsBillingProfile, error)
+	// Retrieves a billing profile's payment methods with their details
+	ListPaymentMethodsByBillingProfile(ctx context.Context, billingProfileID uuid.UUID) ([]ListPaymentMethodsByBillingProfileRow, error)
 	// Updates a billing profile and returns the updated record
 	UpdateBillingProfile(ctx context.Context, arg UpdateBillingProfileParams) (PaymentsBillingProfile, error)
 }

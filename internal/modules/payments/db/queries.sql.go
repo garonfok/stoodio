@@ -7,6 +7,7 @@ package payments
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -178,6 +179,21 @@ func (q *Queries) DeleteBillingProfile(ctx context.Context, id uuid.UUID) (int64
 	return result.RowsAffected(), nil
 }
 
+const deletePaymentMethod = `-- name: DeletePaymentMethod :execrows
+DELETE FROM payments.payment_methods
+WHERE
+  id = $1
+`
+
+// Removes a payment method and its details; clears it as the preferred method if needed
+func (q *Queries) DeletePaymentMethod(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePaymentMethod, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getBillingProfileByStudent = `-- name: GetBillingProfileByStudent :one
 SELECT
   id, student_id, default_rate, preferred_payment_method_id, created_at, updated_at
@@ -200,6 +216,83 @@ func (q *Queries) GetBillingProfileByStudent(ctx context.Context, studentID uuid
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listPaymentMethodsByBillingProfile = `-- name: ListPaymentMethodsByBillingProfile :many
+SELECT
+  m.id,
+  m.billing_profile_id,
+  m.method,
+  m.created_at,
+  (
+    bp.preferred_payment_method_id IS NOT DISTINCT
+    FROM
+      m.id
+  )::BOOLEAN AS is_preferred,
+  z.recipient_name AS zelle_recipient_name,
+  z.phone_number AS zelle_phone_number,
+  z.email AS zelle_email,
+  z.zelle_tag,
+  p.handle AS paypal_handle,
+  v.username AS venmo_username
+FROM
+  payments.payment_methods m
+  LEFT JOIN payments.billing_profiles bp ON bp.id = m.billing_profile_id
+  LEFT JOIN payments.payment_method_zelle z ON z.payment_method_id = m.id
+  LEFT JOIN payments.payment_method_paypal p ON p.payment_method_id = m.id
+  LEFT JOIN payments.payment_method_venmo v ON v.payment_method_id = m.id
+WHERE
+  m.billing_profile_id = $1
+ORDER BY
+  is_preferred DESC,
+  m.created_at ASC
+`
+
+type ListPaymentMethodsByBillingProfileRow struct {
+	ID                 uuid.UUID                 `json:"id"`
+	BillingProfileID   uuid.UUID                 `json:"billing_profile_id"`
+	Method             PaymentsTransactionMethod `json:"method"`
+	CreatedAt          time.Time                 `json:"created_at"`
+	IsPreferred        bool                      `json:"is_preferred"`
+	ZelleRecipientName *string                   `json:"zelle_recipient_name"`
+	ZellePhoneNumber   *string                   `json:"zelle_phone_number"`
+	ZelleEmail         *string                   `json:"zelle_email"`
+	ZelleTag           *string                   `json:"zelle_tag"`
+	PaypalHandle       *string                   `json:"paypal_handle"`
+	VenmoUsername      *string                   `json:"venmo_username"`
+}
+
+// Retrieves a billing profile's payment methods with their details
+func (q *Queries) ListPaymentMethodsByBillingProfile(ctx context.Context, billingProfileID uuid.UUID) ([]ListPaymentMethodsByBillingProfileRow, error) {
+	rows, err := q.db.Query(ctx, listPaymentMethodsByBillingProfile, billingProfileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPaymentMethodsByBillingProfileRow{}
+	for rows.Next() {
+		var i ListPaymentMethodsByBillingProfileRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BillingProfileID,
+			&i.Method,
+			&i.CreatedAt,
+			&i.IsPreferred,
+			&i.ZelleRecipientName,
+			&i.ZellePhoneNumber,
+			&i.ZelleEmail,
+			&i.ZelleTag,
+			&i.PaypalHandle,
+			&i.VenmoUsername,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateBillingProfile = `-- name: UpdateBillingProfile :one
