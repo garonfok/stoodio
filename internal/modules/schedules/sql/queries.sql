@@ -105,19 +105,26 @@ ORDER BY
 LIMIT
   1;
 
--- name: GetUpcomingWeeksLessons :many
--- Retrieves all future lessons happening this week ordered by scheduled date
+-- name: ListLessonsBetween :many
+-- Retrieves all lessons happening between two timestamps
 SELECT
-  *
+  o.*,
+  l.link AS online_link,
+  a.address_name,
+  a.line_1 AS address_line_1,
+  a.line_2 AS address_line_2,
+  a.locality AS address_locality,
+  a.administrative_area AS address_admin_area,
+  a.postal_code AS address_postal_code
 FROM
-  schedules.lesson_occurrences
+  schedules.lesson_occurrences o
+  LEFT JOIN schedules.lesson_online_link l ON o.id = l.lesson_id
+  LEFT JOIN schedules.lesson_address a ON o.id = a.lesson_id
 WHERE
-  scheduled_date > CURRENT_TIMESTAMP
-  AND scheduled_date < DATE_TRUNC('week', CURRENT_TIMESTAMP) + INTERVAL '7 days'
+  o.scheduled_date >= sqlc.arg('starts_at')
+  AND o.scheduled_date < sqlc.arg('ends_at')
 ORDER BY
-  scheduled_date ASC
-LIMIT
-  1;
+  o.scheduled_date ASC;
 
 -- name: UpdateSchedule :one
 -- Updates a new schedule and returns the created record
