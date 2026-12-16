@@ -68,7 +68,7 @@ INSERT INTO
   )
 VALUES
   (
-    sqlc.arg (schedule_id),
+    sqlc.narg (schedule_id),
     sqlc.arg (student_id),
     sqlc.arg (scheduled_date),
     sqlc.arg (status),
