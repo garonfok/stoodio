@@ -10,7 +10,14 @@ INSERT INTO
     lesson_format
   )
 VALUES
-  ($1, $2, $3, $4, $5, $6)
+  (
+    sqlc.arg (student_id),
+    sqlc.arg (day_of_week),
+    sqlc.arg (start_time),
+    sqlc.arg (timezone),
+    sqlc.arg (duration_mins),
+    sqlc.arg (lesson_format)
+  )
 RETURNING
   *;
 
@@ -19,7 +26,7 @@ RETURNING
 INSERT INTO
   schedules.default_online_link (schedule_id, link)
 VALUES
-  ($1, $2)
+  (sqlc.arg (schedule_id), sqlc.arg (link))
 RETURNING
   *;
 
@@ -36,7 +43,15 @@ INSERT INTO
     postal_code
   )
 VALUES
-  ($1, $2, $3, $4, $5, $6, $7)
+  (
+    sqlc.arg (schedule_id),
+    sqlc.narg (address_name),
+    sqlc.arg (line_1),
+    sqlc.narg (line_2),
+    sqlc.arg (locality),
+    sqlc.arg (administrative_area),
+    sqlc.narg (postal_code)
+  )
 RETURNING
   *;
 
@@ -52,7 +67,14 @@ INSERT INTO
     lesson_format
   )
 VALUES
-  ($1, $2, $3, $4, $5, $6)
+  (
+    sqlc.arg (schedule_id),
+    sqlc.arg (student_id),
+    sqlc.arg (scheduled_date),
+    sqlc.arg (status),
+    sqlc.narg (notes),
+    sqlc.arg (lesson_format)
+  )
 RETURNING
   *;
 
@@ -61,7 +83,7 @@ RETURNING
 INSERT INTO
   schedules.lesson_online_link (lesson_id, link)
 VALUES
-  ($1, $2)
+  (sqlc.arg (lesson_id), sqlc.arg (link))
 RETURNING
   *;
 
@@ -78,7 +100,15 @@ INSERT INTO
     postal_code
   )
 VALUES
-  ($1, $2, $3, $4, $5, $6, $7)
+  (
+    sqlc.arg (lesson_id),
+    sqlc.narg (address_name),
+    sqlc.arg (line_1),
+    sqlc.narg (line_2),
+    sqlc.arg (locality),
+    sqlc.arg (administrative_area),
+    sqlc.narg (postal_code)
+  )
 RETURNING
   *;
 
@@ -156,12 +186,12 @@ RETURNING
   *;
 
 -- name: UpdateOnlineMeetingLink :one
--- Updates an online meeting link
+-- Updates an online meeting link and returns the updated record
 UPDATE schedules.lesson_online_link
 SET
-  link = $2
+  link = sqlc.arg (link)
 WHERE
-  lesson_id = $1
+  lesson_id = sqlc.arg (lesson_id)
 RETURNING
   *;
 

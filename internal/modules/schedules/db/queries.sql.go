@@ -24,7 +24,15 @@ INSERT INTO
     postal_code
   )
 VALUES
-  ($1, $2, $3, $4, $5, $6, $7)
+  (
+    $1,
+    $2,
+    $3,
+    $4,
+    $5,
+    $6,
+    $7
+  )
 RETURNING
   schedule_id, address_name, line_1, line_2, locality, administrative_area, postal_code
 `
@@ -96,7 +104,14 @@ INSERT INTO
     lesson_format
   )
 VALUES
-  ($1, $2, $3, $4, $5, $6)
+  (
+    $1,
+    $2,
+    $3,
+    $4,
+    $5,
+    $6
+  )
 RETURNING
   id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at
 `
@@ -147,7 +162,15 @@ INSERT INTO
     postal_code
   )
 VALUES
-  ($1, $2, $3, $4, $5, $6, $7)
+  (
+    $1,
+    $2,
+    $3,
+    $4,
+    $5,
+    $6,
+    $7
+  )
 RETURNING
   lesson_id, address_name, line_1, line_2, locality, administrative_area, postal_code
 `
@@ -219,7 +242,14 @@ INSERT INTO
     lesson_format
   )
 VALUES
-  ($1, $2, $3, $4, $5, $6)
+  (
+    $1,
+    $2,
+    $3,
+    $4,
+    $5,
+    $6
+  )
 RETURNING
   id, student_id, day_of_week, start_time, timezone, duration_mins, lesson_format
 `
@@ -591,21 +621,21 @@ func (q *Queries) UpdateLessonAddress(ctx context.Context, arg UpdateLessonAddre
 const updateOnlineMeetingLink = `-- name: UpdateOnlineMeetingLink :one
 UPDATE schedules.lesson_online_link
 SET
-  link = $2
+  link = $1
 WHERE
-  lesson_id = $1
+  lesson_id = $2
 RETURNING
   lesson_id, link
 `
 
 type UpdateOnlineMeetingLinkParams struct {
-	LessonID int64  `json:"lesson_id"`
 	Link     string `json:"link"`
+	LessonID int64  `json:"lesson_id"`
 }
 
-// Updates an online meeting link
+// Updates an online meeting link and returns the updated record
 func (q *Queries) UpdateOnlineMeetingLink(ctx context.Context, arg UpdateOnlineMeetingLinkParams) (SchedulesLessonOnlineLink, error) {
-	row := q.db.QueryRow(ctx, updateOnlineMeetingLink, arg.LessonID, arg.Link)
+	row := q.db.QueryRow(ctx, updateOnlineMeetingLink, arg.Link, arg.LessonID)
 	var i SchedulesLessonOnlineLink
 	err := row.Scan(&i.LessonID, &i.Link)
 	return i, err

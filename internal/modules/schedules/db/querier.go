@@ -33,7 +33,7 @@ type Querier interface {
 	UpdateLesson(ctx context.Context, arg UpdateLessonParams) (SchedulesLessonOccurrence, error)
 	// Updates a lesson's address and returns the updated record
 	UpdateLessonAddress(ctx context.Context, arg UpdateLessonAddressParams) (SchedulesLessonAddress, error)
-	// Updates an online meeting link
+	// Updates an online meeting link and returns the updated record
 	UpdateOnlineMeetingLink(ctx context.Context, arg UpdateOnlineMeetingLinkParams) (SchedulesLessonOnlineLink, error)
 	// Updates a schedule and returns the updated record
 	UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) (SchedulesLessonSchedule, error)
