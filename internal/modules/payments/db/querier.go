@@ -13,24 +13,20 @@ import (
 type Querier interface {
 	// Inserts a new billing profile and returns the created record
 	CreateBillingProfile(ctx context.Context, arg CreateBillingProfileParams) (PaymentsBillingProfile, error)
-	// Inserts a new payment log and returns the created record
-	CreatePaymentLog(ctx context.Context, arg CreatePaymentLogParams) (PaymentsPaymentLog, error)
+	// Inserts a new payment method and returns the created record
+	CreatePaymentMethod(ctx context.Context, arg CreatePaymentMethodParams) (PaymentsPaymentMethod, error)
+	// Inserts a new Paypal payment method and returns the created record
+	CreatePaymentMethodPaypal(ctx context.Context, arg CreatePaymentMethodPaypalParams) (PaymentsPaymentMethodPaypal, error)
+	// Inserts a new Venmo payment method and returns the created record
+	CreatePaymentMethodVenmo(ctx context.Context, arg CreatePaymentMethodVenmoParams) (PaymentsPaymentMethodVenmo, error)
+	// Inserts a new Zelle payment method and returns the created record
+	CreatePaymentMethodZelle(ctx context.Context, arg CreatePaymentMethodZelleParams) (PaymentsPaymentMethodZelle, error)
 	// Removes a billing profile from the database
-	DeleteBillingProfile(ctx context.Context, studentID uuid.UUID) error
-	// Removes a payment log from the database
-	DeletePaymentLog(ctx context.Context, id int32) error
-	// Retrieves all payments ordered by lesson date
-	GetAllPayments(ctx context.Context) ([]PaymentsPaymentLog, error)
+	DeleteBillingProfile(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	// Retrieves a billing profile associated with a student
 	GetBillingProfileByStudent(ctx context.Context, studentID uuid.UUID) (PaymentsBillingProfile, error)
-	// Retrieves a payment log associated with a lesson
-	GetPaymentByLesson(ctx context.Context, lessonOccurrenceID int32) (PaymentsPaymentLog, error)
-	// Retrieves all payment logs associated with a student ordered by date
-	GetPaymentsByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsPaymentLog, error)
-	// Patches a billing profile and returns the created record
-	PatchBillingProfile(ctx context.Context, arg PatchBillingProfileParams) (PaymentsBillingProfile, error)
-	// Patches a payment log and returns the created record
-	PatchPaymentLog(ctx context.Context, arg PatchPaymentLogParams) (PaymentsPaymentLog, error)
+	// Updates a billing profile and returns the updated record
+	UpdateBillingProfile(ctx context.Context, arg UpdateBillingProfileParams) (PaymentsBillingProfile, error)
 }
 
 var _ Querier = (*Queries)(nil)

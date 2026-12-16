@@ -16,10 +16,10 @@ VALUES
 RETURNING
   *;
 
--- name: CreatePaymentZelle :one
--- Inserts a new Zelle payment and returns the created record
+-- name: CreatePaymentMethodZelle :one
+-- Inserts a new Zelle payment method and returns the created record
 INSERT INTO
-  payments.payment_zelle (
+  payments.payment_method_zelle (
     payment_method_id,
     recipient_name,
     phone_number,
@@ -37,19 +37,19 @@ VALUES
 RETURNING
   *;
 
--- name: CreatePaymentPaypal :one
--- Inserts a new Paypal payment and returns the created record
+-- name: CreatePaymentMethodPaypal :one
+-- Inserts a new Paypal payment method and returns the created record
 INSERT INTO
-  payments.payment_paypal (payment_method_id, handle)
+  payments.payment_method_paypal (payment_method_id, handle)
 VALUES
   (sqlc.arg (payment_method_id), sqlc.arg (handle))
 RETURNING
   *;
 
--- name: CreatePaymentVenmo :one
--- Inserts a new Venmo payment and returns the created record
+-- name: CreatePaymentMethodVenmo :one
+-- Inserts a new Venmo payment method and returns the created record
 INSERT INTO
-  payments.payment_venmo (payment_method_id, username)
+  payments.payment_method_venmo (payment_method_id, username)
 VALUES
   (sqlc.arg (payment_method_id), sqlc.arg (username))
 RETURNING

@@ -511,14 +511,31 @@ func (q *Queries) UpdateOnlineMeetingLink(ctx context.Context, arg UpdateOnlineM
 
 const updateSchedule = `-- name: UpdateSchedule :one
 UPDATE schedules.lesson_schedules
-SET day_of_week     = CASE WHEN $1::boolean THEN $2::schedules.day_of_week ELSE day_of_week END,
-    start_time      = CASE WHEN $3::boolean THEN $4::time ELSE start_time END,
-    timezone        = CASE WHEN $5::boolean THEN $6::text ELSE timezone END,
-    duration_mins   = CASE WHEN $7::boolean THEN $8::int ELSE duration_mins END,
-    lesson_format   = CASE WHEN $9::boolean THEN $10::schedules.lesson_format ELSE lesson_format END
+SET
+  day_of_week = CASE
+    WHEN $1::boolean THEN $2::schedules.day_of_week
+    ELSE day_of_week
+  END,
+  start_time = CASE
+    WHEN $3::boolean THEN $4::time
+    ELSE start_time
+  END,
+  timezone = CASE
+    WHEN $5::boolean THEN $6::text
+    ELSE timezone
+  END,
+  duration_mins = CASE
+    WHEN $7::boolean THEN $8::int
+    ELSE duration_mins
+  END,
+  lesson_format = CASE
+    WHEN $9::boolean THEN $10::schedules.lesson_format
+    ELSE lesson_format
+  END
 WHERE
-    id = $11 RETURNING
-id, student_id, day_of_week, start_time, timezone, duration_mins, lesson_format
+  id = $11
+RETURNING
+  id, student_id, day_of_week, start_time, timezone, duration_mins, lesson_format
 `
 
 type UpdateScheduleParams struct {

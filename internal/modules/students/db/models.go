@@ -328,19 +328,19 @@ type PaymentsPaymentMethod struct {
 	CreatedAt        time.Time                 `json:"created_at"`
 }
 
-type PaymentsPaymentPaypal struct {
+type PaymentsPaymentMethodPaypal struct {
 	PaymentMethodID uuid.UUID                 `json:"payment_method_id"`
 	Method          PaymentsTransactionMethod `json:"method"`
 	Handle          string                    `json:"handle"`
 }
 
-type PaymentsPaymentVenmo struct {
+type PaymentsPaymentMethodVenmo struct {
 	PaymentMethodID uuid.UUID                 `json:"payment_method_id"`
 	Method          PaymentsTransactionMethod `json:"method"`
 	Username        string                    `json:"username"`
 }
 
-type PaymentsPaymentZelle struct {
+type PaymentsPaymentMethodZelle struct {
 	PaymentMethodID uuid.UUID                 `json:"payment_method_id"`
 	Method          PaymentsTransactionMethod `json:"method"`
 	RecipientName   string                    `json:"recipient_name"`

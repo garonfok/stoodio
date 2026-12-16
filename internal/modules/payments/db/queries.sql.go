@@ -9,153 +9,183 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
 )
 
 const createBillingProfile = `-- name: CreateBillingProfile :one
-INSERT INTO payments.billing_profiles (student_id,
-                                       default_rate,
-                                       preferred_transaction_method,
-                                       payment_details,
-                                       account_balance)
-VALUES ($1, $2, $3, $4, $5) RETURNING
-  id, student_id, default_rate, preferred_transaction_method, payment_details, account_balance, updated_at
+INSERT INTO
+  payments.billing_profiles (student_id, default_rate)
+VALUES
+  ($1, $2)
+RETURNING
+  id, student_id, default_rate, preferred_payment_method_id, created_at, updated_at
 `
 
 type CreateBillingProfileParams struct {
-	StudentID                  uuid.UUID                 `json:"student_id"`
-	DefaultRate                decimal.Decimal           `json:"default_rate"`
-	PreferredTransactionMethod PaymentsTransactionMethod `json:"preferred_transaction_method"`
-	PaymentDetails             []byte                    `json:"payment_details"`
-	AccountBalance             decimal.Decimal           `json:"account_balance"`
+	StudentID   uuid.UUID       `json:"student_id"`
+	DefaultRate decimal.Decimal `json:"default_rate"`
 }
 
 // Inserts a new billing profile and returns the created record
 func (q *Queries) CreateBillingProfile(ctx context.Context, arg CreateBillingProfileParams) (PaymentsBillingProfile, error) {
-	row := q.db.QueryRow(ctx, createBillingProfile,
-		arg.StudentID,
-		arg.DefaultRate,
-		arg.PreferredTransactionMethod,
-		arg.PaymentDetails,
-		arg.AccountBalance,
-	)
+	row := q.db.QueryRow(ctx, createBillingProfile, arg.StudentID, arg.DefaultRate)
 	var i PaymentsBillingProfile
 	err := row.Scan(
 		&i.ID,
 		&i.StudentID,
 		&i.DefaultRate,
-		&i.PreferredTransactionMethod,
-		&i.PaymentDetails,
-		&i.AccountBalance,
+		&i.PreferredPaymentMethodID,
+		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
-const createPaymentLog = `-- name: CreatePaymentLog :one
-INSERT INTO payments.payment_logs (student_id,
-                                   lesson_occurrence_id,
-                                   amount,
-                                   transaction_method,
-                                   is_paid)
-VALUES ($1, $2, $3, $4, $5) RETURNING
-  id, student_id, lesson_occurrence_id, amount, transaction_method, is_paid, created_at
+const createPaymentMethod = `-- name: CreatePaymentMethod :one
+INSERT INTO
+  payments.payment_methods (billing_profile_id, method)
+VALUES
+  ($1, $2)
+RETURNING
+  id, billing_profile_id, method, created_at
 `
 
-type CreatePaymentLogParams struct {
-	StudentID         uuid.UUID                 `json:"student_id"`
-	LessonOccurenceID int32                     `json:"lesson_occurence_id"`
-	Amount            decimal.Decimal           `json:"amount"`
-	TransactionMethod PaymentsTransactionMethod `json:"transaction_method"`
-	IsPaid            bool                      `json:"is_paid"`
+type CreatePaymentMethodParams struct {
+	BillingProfileID uuid.UUID                 `json:"billing_profile_id"`
+	Method           PaymentsTransactionMethod `json:"method"`
 }
 
-// Inserts a new payment log and returns the created record
-func (q *Queries) CreatePaymentLog(ctx context.Context, arg CreatePaymentLogParams) (PaymentsPaymentLog, error) {
-	row := q.db.QueryRow(ctx, createPaymentLog,
-		arg.StudentID,
-		arg.LessonOccurenceID,
-		arg.Amount,
-		arg.TransactionMethod,
-		arg.IsPaid,
-	)
-	var i PaymentsPaymentLog
+// Inserts a new payment method and returns the created record
+func (q *Queries) CreatePaymentMethod(ctx context.Context, arg CreatePaymentMethodParams) (PaymentsPaymentMethod, error) {
+	row := q.db.QueryRow(ctx, createPaymentMethod, arg.BillingProfileID, arg.Method)
+	var i PaymentsPaymentMethod
 	err := row.Scan(
 		&i.ID,
-		&i.StudentID,
-		&i.LessonOccurrenceID,
-		&i.Amount,
-		&i.TransactionMethod,
-		&i.IsPaid,
+		&i.BillingProfileID,
+		&i.Method,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
-const deleteBillingProfile = `-- name: DeleteBillingProfile :exec
-DELETE
-FROM payments.billing_profiles
-WHERE student_id = $1
+const createPaymentMethodPaypal = `-- name: CreatePaymentMethodPaypal :one
+INSERT INTO
+  payments.payment_method_paypal (payment_method_id, handle)
+VALUES
+  ($1, $2)
+RETURNING
+  payment_method_id, method, handle
+`
+
+type CreatePaymentMethodPaypalParams struct {
+	PaymentMethodID uuid.UUID `json:"payment_method_id"`
+	Handle          string    `json:"handle"`
+}
+
+// Inserts a new Paypal payment method and returns the created record
+func (q *Queries) CreatePaymentMethodPaypal(ctx context.Context, arg CreatePaymentMethodPaypalParams) (PaymentsPaymentMethodPaypal, error) {
+	row := q.db.QueryRow(ctx, createPaymentMethodPaypal, arg.PaymentMethodID, arg.Handle)
+	var i PaymentsPaymentMethodPaypal
+	err := row.Scan(&i.PaymentMethodID, &i.Method, &i.Handle)
+	return i, err
+}
+
+const createPaymentMethodVenmo = `-- name: CreatePaymentMethodVenmo :one
+INSERT INTO
+  payments.payment_method_venmo (payment_method_id, username)
+VALUES
+  ($1, $2)
+RETURNING
+  payment_method_id, method, username
+`
+
+type CreatePaymentMethodVenmoParams struct {
+	PaymentMethodID uuid.UUID `json:"payment_method_id"`
+	Username        string    `json:"username"`
+}
+
+// Inserts a new Venmo payment method and returns the created record
+func (q *Queries) CreatePaymentMethodVenmo(ctx context.Context, arg CreatePaymentMethodVenmoParams) (PaymentsPaymentMethodVenmo, error) {
+	row := q.db.QueryRow(ctx, createPaymentMethodVenmo, arg.PaymentMethodID, arg.Username)
+	var i PaymentsPaymentMethodVenmo
+	err := row.Scan(&i.PaymentMethodID, &i.Method, &i.Username)
+	return i, err
+}
+
+const createPaymentMethodZelle = `-- name: CreatePaymentMethodZelle :one
+INSERT INTO
+  payments.payment_method_zelle (
+    payment_method_id,
+    recipient_name,
+    phone_number,
+    email,
+    zelle_tag
+  )
+VALUES
+  (
+    $1,
+    $2,
+    $3,
+    $4,
+    $5
+  )
+RETURNING
+  payment_method_id, method, recipient_name, phone_number, email, zelle_tag
+`
+
+type CreatePaymentMethodZelleParams struct {
+	PaymentMethodID uuid.UUID `json:"payment_method_id"`
+	RecipientName   string    `json:"recipient_name"`
+	PhoneNumber     *string   `json:"phone_number"`
+	Email           *string   `json:"email"`
+	ZelleTag        *string   `json:"zelle_tag"`
+}
+
+// Inserts a new Zelle payment method and returns the created record
+func (q *Queries) CreatePaymentMethodZelle(ctx context.Context, arg CreatePaymentMethodZelleParams) (PaymentsPaymentMethodZelle, error) {
+	row := q.db.QueryRow(ctx, createPaymentMethodZelle,
+		arg.PaymentMethodID,
+		arg.RecipientName,
+		arg.PhoneNumber,
+		arg.Email,
+		arg.ZelleTag,
+	)
+	var i PaymentsPaymentMethodZelle
+	err := row.Scan(
+		&i.PaymentMethodID,
+		&i.Method,
+		&i.RecipientName,
+		&i.PhoneNumber,
+		&i.Email,
+		&i.ZelleTag,
+	)
+	return i, err
+}
+
+const deleteBillingProfile = `-- name: DeleteBillingProfile :one
+DELETE FROM payments.billing_profiles
+WHERE
+  id = $1
+RETURNING
+  id
 `
 
 // Removes a billing profile from the database
-func (q *Queries) DeleteBillingProfile(ctx context.Context, studentID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteBillingProfile, studentID)
-	return err
-}
-
-const deletePaymentLog = `-- name: DeletePaymentLog :exec
-DELETE
-FROM payments.payment_logs
-WHERE id = $1
-`
-
-// Removes a payment log from the database
-func (q *Queries) DeletePaymentLog(ctx context.Context, id int32) error {
-	_, err := q.db.Exec(ctx, deletePaymentLog, id)
-	return err
-}
-
-const getAllPayments = `-- name: GetAllPayments :many
-SELECT id, student_id, lesson_occurrence_id, amount, transaction_method, is_paid, created_at
-FROM payments.payment_logs
-ORDER BY created_at ASC LIMIT
-  1000
-`
-
-// Retrieves all payments ordered by lesson date
-func (q *Queries) GetAllPayments(ctx context.Context) ([]PaymentsPaymentLog, error) {
-	rows, err := q.db.Query(ctx, getAllPayments)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PaymentsPaymentLog{}
-	for rows.Next() {
-		var i PaymentsPaymentLog
-		if err := rows.Scan(
-			&i.ID,
-			&i.StudentID,
-			&i.LessonOccurrenceID,
-			&i.Amount,
-			&i.TransactionMethod,
-			&i.IsPaid,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) DeleteBillingProfile(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, deleteBillingProfile, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const getBillingProfileByStudent = `-- name: GetBillingProfileByStudent :one
-SELECT id, student_id, default_rate, preferred_transaction_method, payment_details, account_balance, updated_at
-FROM payments.billing_profiles
-WHERE student_id = $1 LIMIT 1
+SELECT
+  id, student_id, default_rate, preferred_payment_method_id, created_at, updated_at
+FROM
+  payments.billing_profiles
+WHERE
+  student_id = $1
 `
 
 // Retrieves a billing profile associated with a student
@@ -166,156 +196,55 @@ func (q *Queries) GetBillingProfileByStudent(ctx context.Context, studentID uuid
 		&i.ID,
 		&i.StudentID,
 		&i.DefaultRate,
-		&i.PreferredTransactionMethod,
-		&i.PaymentDetails,
-		&i.AccountBalance,
+		&i.PreferredPaymentMethodID,
+		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
-const getPaymentByLesson = `-- name: GetPaymentByLesson :one
-SELECT id, student_id, lesson_occurrence_id, amount, transaction_method, is_paid, created_at
-FROM payments.payment_logs
-WHERE lesson_occurrence_id = $1 LIMIT
-  1
-`
-
-// Retrieves a payment log associated with a lesson
-func (q *Queries) GetPaymentByLesson(ctx context.Context, lessonOccurrenceID int32) (PaymentsPaymentLog, error) {
-	row := q.db.QueryRow(ctx, getPaymentByLesson, lessonOccurrenceID)
-	var i PaymentsPaymentLog
-	err := row.Scan(
-		&i.ID,
-		&i.StudentID,
-		&i.LessonOccurrenceID,
-		&i.Amount,
-		&i.TransactionMethod,
-		&i.IsPaid,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const getPaymentsByStudent = `-- name: GetPaymentsByStudent :many
-SELECT id, student_id, lesson_occurrence_id, amount, transaction_method, is_paid, created_at
-FROM payments.payment_logs
-WHERE student_id = $1
-ORDER BY created_at ASC LIMIT
-  1000
-`
-
-// Retrieves all payment logs associated with a student ordered by date
-func (q *Queries) GetPaymentsByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsPaymentLog, error) {
-	rows, err := q.db.Query(ctx, getPaymentsByStudent, studentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PaymentsPaymentLog{}
-	for rows.Next() {
-		var i PaymentsPaymentLog
-		if err := rows.Scan(
-			&i.ID,
-			&i.StudentID,
-			&i.LessonOccurrenceID,
-			&i.Amount,
-			&i.TransactionMethod,
-			&i.IsPaid,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const patchBillingProfile = `-- name: PatchBillingProfile :one
+const updateBillingProfile = `-- name: UpdateBillingProfile :one
 UPDATE payments.billing_profiles
-SET default_rate                 = CASE
-                                       WHEN $1::boolean THEN $2
-                                       ELSE default_rate END,
-    preferred_transaction_method = CASE
-                                       WHEN $3::boolean THEN $4
-                                       ELSE preferred_transaction_method END,
-    payment_details              = CASE
-                                       WHEN $5::boolean THEN $6
-                                       ELSE payment_details END
-WHERE student_id = $7 RETURNING
-  id, student_id, default_rate, preferred_transaction_method, payment_details, account_balance, updated_at
+SET
+  default_rate = CASE
+    WHEN $1::boolean THEN $2::NUMERIC(10, 2)
+    ELSE default_rate
+  END,
+  preferred_payment_method_id = CASE
+    WHEN $3::boolean THEN $4::UUID
+    ELSE preferred_payment_method_id
+  END
+WHERE
+  id = $5
+RETURNING
+  id, student_id, default_rate, preferred_payment_method_id, created_at, updated_at
 `
 
-type PatchBillingProfileParams struct {
-	UpdateDefaultRate                bool                      `json:"update_default_rate"`
-	DefaultRate                      decimal.Decimal           `json:"default_rate"`
-	UpdatePreferredTransactionMethod bool                      `json:"update_preferred_transaction_method"`
-	PreferredTransactionMethod       PaymentsTransactionMethod `json:"preferred_transaction_method"`
-	UpdatePaymentDetails             bool                      `json:"update_payment_details"`
-	PaymentDetails                   []byte                    `json:"payment_details"`
-	StudentID                        uuid.UUID                 `json:"student_id"`
+type UpdateBillingProfileParams struct {
+	UpdateDefaultRate              bool            `json:"update_default_rate"`
+	DefaultRate                    decimal.Decimal `json:"default_rate"`
+	UpdatePreferredPaymentMethodID bool            `json:"update_preferred_payment_method_id"`
+	PreferredPaymentMethodID       pgtype.UUID     `json:"preferred_payment_method_id"`
+	ID                             uuid.UUID       `json:"id"`
 }
 
-// Patches a billing profile and returns the created record
-func (q *Queries) PatchBillingProfile(ctx context.Context, arg PatchBillingProfileParams) (PaymentsBillingProfile, error) {
-	row := q.db.QueryRow(ctx, patchBillingProfile,
+// Updates a billing profile and returns the updated record
+func (q *Queries) UpdateBillingProfile(ctx context.Context, arg UpdateBillingProfileParams) (PaymentsBillingProfile, error) {
+	row := q.db.QueryRow(ctx, updateBillingProfile,
 		arg.UpdateDefaultRate,
 		arg.DefaultRate,
-		arg.UpdatePreferredTransactionMethod,
-		arg.PreferredTransactionMethod,
-		arg.UpdatePaymentDetails,
-		arg.PaymentDetails,
-		arg.StudentID,
+		arg.UpdatePreferredPaymentMethodID,
+		arg.PreferredPaymentMethodID,
+		arg.ID,
 	)
 	var i PaymentsBillingProfile
 	err := row.Scan(
 		&i.ID,
 		&i.StudentID,
 		&i.DefaultRate,
-		&i.PreferredTransactionMethod,
-		&i.PaymentDetails,
-		&i.AccountBalance,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const patchPaymentLog = `-- name: PatchPaymentLog :one
-UPDATE payments.payment_logs
-SET amount             = $1,
-    transaction_method = $2,
-    is_paid            = $3
-WHERE id = $4 RETURNING
-  id, student_id, lesson_occurrence_id, amount, transaction_method, is_paid, created_at
-`
-
-type PatchPaymentLogParams struct {
-	Amount            decimal.Decimal           `json:"amount"`
-	TransactionMethod PaymentsTransactionMethod `json:"transaction_method"`
-	IsPaid            bool                      `json:"is_paid"`
-	ID                int32                     `json:"id"`
-}
-
-// Patches a payment log and returns the created record
-func (q *Queries) PatchPaymentLog(ctx context.Context, arg PatchPaymentLogParams) (PaymentsPaymentLog, error) {
-	row := q.db.QueryRow(ctx, patchPaymentLog,
-		arg.Amount,
-		arg.TransactionMethod,
-		arg.IsPaid,
-		arg.ID,
-	)
-	var i PaymentsPaymentLog
-	err := row.Scan(
-		&i.ID,
-		&i.StudentID,
-		&i.LessonOccurrenceID,
-		&i.Amount,
-		&i.TransactionMethod,
-		&i.IsPaid,
+		&i.PreferredPaymentMethodID,
 		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

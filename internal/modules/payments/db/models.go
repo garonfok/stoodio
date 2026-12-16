@@ -10,8 +10,98 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
 )
+
+type PaymentsChargeSource string
+
+const (
+	PaymentsChargeSourceLessonOccurrence PaymentsChargeSource = "lesson_occurrence"
+	PaymentsChargeSourceLateFee          PaymentsChargeSource = "late_fee"
+	PaymentsChargeSourceMonthlyRetainer  PaymentsChargeSource = "monthly_retainer"
+	PaymentsChargeSourceManualAdjustment PaymentsChargeSource = "manual_adjustment"
+	PaymentsChargeSourceReversal         PaymentsChargeSource = "reversal"
+)
+
+func (e *PaymentsChargeSource) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PaymentsChargeSource(s)
+	case string:
+		*e = PaymentsChargeSource(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PaymentsChargeSource: %T", src)
+	}
+	return nil
+}
+
+type NullPaymentsChargeSource struct {
+	PaymentsChargeSource PaymentsChargeSource `json:"payments_charge_source"`
+	Valid                bool                 `json:"valid"` // Valid is true if PaymentsChargeSource is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPaymentsChargeSource) Scan(value interface{}) error {
+	if value == nil {
+		ns.PaymentsChargeSource, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PaymentsChargeSource.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPaymentsChargeSource) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PaymentsChargeSource), nil
+}
+
+type PaymentsPaymentStatus string
+
+const (
+	PaymentsPaymentStatusPending  PaymentsPaymentStatus = "pending"
+	PaymentsPaymentStatusCleared  PaymentsPaymentStatus = "cleared"
+	PaymentsPaymentStatusBounced  PaymentsPaymentStatus = "bounced"
+	PaymentsPaymentStatusRefunded PaymentsPaymentStatus = "refunded"
+)
+
+func (e *PaymentsPaymentStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PaymentsPaymentStatus(s)
+	case string:
+		*e = PaymentsPaymentStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PaymentsPaymentStatus: %T", src)
+	}
+	return nil
+}
+
+type NullPaymentsPaymentStatus struct {
+	PaymentsPaymentStatus PaymentsPaymentStatus `json:"payments_payment_status"`
+	Valid                 bool                  `json:"valid"` // Valid is true if PaymentsPaymentStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPaymentsPaymentStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.PaymentsPaymentStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PaymentsPaymentStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPaymentsPaymentStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PaymentsPaymentStatus), nil
+}
 
 type PaymentsTransactionMethod string
 
@@ -192,46 +282,75 @@ func (ns NullSchedulesLessonStatus) Value() (driver.Value, error) {
 	return string(ns.SchedulesLessonStatus), nil
 }
 
+type PaymentsAccountBalance struct {
+	StudentID        uuid.UUID   `json:"student_id"`
+	BillingProfileID pgtype.UUID `json:"billing_profile_id"`
+	BalanceDue       interface{} `json:"balance_due"`
+}
+
 type PaymentsBillingProfile struct {
-	ID                         uuid.UUID                 `json:"id"`
-	StudentID                  uuid.UUID                 `json:"student_id"`
-	DefaultRate                decimal.Decimal           `json:"default_rate"`
-	PreferredTransactionMethod PaymentsTransactionMethod `json:"preferred_transaction_method"`
-	PaymentDetails             []byte                    `json:"payment_details"`
-	AccountBalance             decimal.Decimal           `json:"account_balance"`
-	UpdatedAt                  time.Time                 `json:"updated_at"`
+	ID                       uuid.UUID       `json:"id"`
+	StudentID                uuid.UUID       `json:"student_id"`
+	DefaultRate              decimal.Decimal `json:"default_rate"`
+	PreferredPaymentMethodID pgtype.UUID     `json:"preferred_payment_method_id"`
+	CreatedAt                time.Time       `json:"created_at"`
+	UpdatedAt                time.Time       `json:"updated_at"`
 }
 
-type PaymentsPaymentLog struct {
-	ID                 int32                     `json:"id"`
-	StudentID          uuid.UUID                 `json:"student_id"`
-	LessonOccurrenceID int32                     `json:"lesson_occurrence_id"`
-	Amount             decimal.Decimal           `json:"amount"`
-	TransactionMethod  PaymentsTransactionMethod `json:"transaction_method"`
-	IsPaid             bool                      `json:"is_paid"`
-	CreatedAt          time.Time                 `json:"created_at"`
+type PaymentsCharge struct {
+	ID               uuid.UUID            `json:"id"`
+	StudentID        uuid.UUID            `json:"student_id"`
+	Amount           decimal.Decimal      `json:"amount"`
+	Description      string               `json:"description"`
+	SourceType       PaymentsChargeSource `json:"source_type"`
+	SourceID         string               `json:"source_id"`
+	ReversesChargeID pgtype.UUID          `json:"reverses_charge_id"`
+	CreatedAt        time.Time            `json:"created_at"`
 }
 
-type PaymentsPaymentPaypal struct {
-	BillingProfileID uuid.UUID `json:"billing_profile_id"`
-	Handle           string    `json:"handle"`
+type PaymentsPayment struct {
+	ID                uuid.UUID                 `json:"id"`
+	StudentID         uuid.UUID                 `json:"student_id"`
+	Amount            decimal.Decimal           `json:"amount"`
+	TransactionMethod PaymentsTransactionMethod `json:"transaction_method"`
+	Status            PaymentsPaymentStatus     `json:"status"`
+	ExternalReference *string                   `json:"external_reference"`
+	ReceivedAt        time.Time                 `json:"received_at"`
+	SettledAt         pgtype.Timestamptz        `json:"settled_at"`
+	CreatedAt         time.Time                 `json:"created_at"`
+	UpdatedAt         time.Time                 `json:"updated_at"`
 }
 
-type PaymentsPaymentVenmo struct {
-	BillingProfileID uuid.UUID `json:"billing_profile_id"`
-	Username         string    `json:"username"`
+type PaymentsPaymentMethod struct {
+	ID               uuid.UUID                 `json:"id"`
+	BillingProfileID uuid.UUID                 `json:"billing_profile_id"`
+	Method           PaymentsTransactionMethod `json:"method"`
+	CreatedAt        time.Time                 `json:"created_at"`
 }
 
-type PaymentsPaymentZelle struct {
-	BillingProfileID uuid.UUID `json:"billing_profile_id"`
-	RecipientName    string    `json:"recipient_name"`
-	PhoneNumber      *string   `json:"phone_number"`
-	Email            *string   `json:"email"`
-	ZelleTag         *string   `json:"zelle_tag"`
+type PaymentsPaymentMethodPaypal struct {
+	PaymentMethodID uuid.UUID                 `json:"payment_method_id"`
+	Method          PaymentsTransactionMethod `json:"method"`
+	Handle          string                    `json:"handle"`
+}
+
+type PaymentsPaymentMethodVenmo struct {
+	PaymentMethodID uuid.UUID                 `json:"payment_method_id"`
+	Method          PaymentsTransactionMethod `json:"method"`
+	Username        string                    `json:"username"`
+}
+
+type PaymentsPaymentMethodZelle struct {
+	PaymentMethodID uuid.UUID                 `json:"payment_method_id"`
+	Method          PaymentsTransactionMethod `json:"method"`
+	RecipientName   string                    `json:"recipient_name"`
+	PhoneNumber     *string                   `json:"phone_number"`
+	Email           *string                   `json:"email"`
+	ZelleTag        *string                   `json:"zelle_tag"`
 }
 
 type SchedulesDefaultAddress struct {
-	ScheduleID         int32   `json:"schedule_id"`
+	ScheduleID         int64   `json:"schedule_id"`
 	AddressName        *string `json:"address_name"`
 	Line1              string  `json:"line_1"`
 	Line2              *string `json:"line_2"`
@@ -241,12 +360,12 @@ type SchedulesDefaultAddress struct {
 }
 
 type SchedulesDefaultOnlineLink struct {
-	ScheduleID int32  `json:"schedule_id"`
+	ScheduleID int64  `json:"schedule_id"`
 	Link       string `json:"link"`
 }
 
 type SchedulesLessonAddress struct {
-	LessonID           int32   `json:"lesson_id"`
+	LessonID           int64   `json:"lesson_id"`
 	AddressName        *string `json:"address_name"`
 	Line1              string  `json:"line_1"`
 	Line2              *string `json:"line_2"`
@@ -256,8 +375,8 @@ type SchedulesLessonAddress struct {
 }
 
 type SchedulesLessonOccurrence struct {
-	ID            int32                 `json:"id"`
-	ScheduleID    *int32                `json:"schedule_id"`
+	ID            int64                 `json:"id"`
+	ScheduleID    *int64                `json:"schedule_id"`
 	StudentID     uuid.UUID             `json:"student_id"`
 	ScheduledDate time.Time             `json:"scheduled_date"`
 	Status        SchedulesLessonStatus `json:"status"`
@@ -268,12 +387,12 @@ type SchedulesLessonOccurrence struct {
 }
 
 type SchedulesLessonOnlineLink struct {
-	LessonID int32  `json:"lesson_id"`
+	LessonID int64  `json:"lesson_id"`
 	Link     string `json:"link"`
 }
 
 type SchedulesLessonSchedule struct {
-	ID           int32                 `json:"id"`
+	ID           int64                 `json:"id"`
 	StudentID    uuid.UUID             `json:"student_id"`
 	DayOfWeek    SchedulesDayOfWeek    `json:"day_of_week"`
 	StartTime    time.Time             `json:"start_time"`
@@ -291,16 +410,17 @@ type StudentsParent struct {
 }
 
 type StudentsStudent struct {
-	ID         uuid.UUID `json:"id"`
-	FirstName  string    `json:"first_name"`
-	LastName   *string   `json:"last_name"`
-	Instrument string    `json:"instrument"`
-	Email      *string   `json:"email"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID         uuid.UUID          `json:"id"`
+	FirstName  string             `json:"first_name"`
+	LastName   *string            `json:"last_name"`
+	Instrument string             `json:"instrument"`
+	Email      *string            `json:"email"`
+	CreatedAt  time.Time          `json:"created_at"`
+	DeletedAt  pgtype.Timestamptz `json:"deleted_at"`
 }
 
 type StudentsStudentStatusHistory struct {
-	ID        int32     `json:"id"`
+	ID        int64     `json:"id"`
 	StudentID uuid.UUID `json:"student_id"`
 	IsActive  bool      `json:"is_active"`
 	CreatedAt time.Time `json:"created_at"`

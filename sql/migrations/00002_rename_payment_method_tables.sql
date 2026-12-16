@@ -1,0 +1,73 @@
+-- +goose Up
+ALTER TABLE payments.payment_zelle
+RENAME TO payment_method_zelle;
+
+ALTER TABLE payments.payment_paypal
+RENAME TO payment_method_paypal;
+
+ALTER TABLE payments.payment_venmo
+RENAME TO payment_method_venmo;
+
+ALTER TABLE payments.payment_method_zelle
+RENAME CONSTRAINT payment_zelle_pkey TO payment_method_zelle_pkey;
+
+ALTER TABLE payments.payment_method_zelle
+RENAME CONSTRAINT payment_zelle_payment_method_id_method_fkey TO payment_method_zelle_payment_method_id_method_fkey;
+
+ALTER TABLE payments.payment_method_zelle
+RENAME CONSTRAINT payment_zelle_method_check TO payment_method_zelle_method_check;
+
+ALTER TABLE payments.payment_method_paypal
+RENAME CONSTRAINT payment_paypal_pkey TO payment_method_paypal_pkey;
+
+ALTER TABLE payments.payment_method_paypal
+RENAME CONSTRAINT payment_paypal_payment_method_id_method_fkey TO payment_method_paypal_payment_method_id_method_fkey;
+
+ALTER TABLE payments.payment_method_paypal
+RENAME CONSTRAINT payment_paypal_method_check TO payment_method_paypal_method_check;
+
+ALTER TABLE payments.payment_method_venmo
+RENAME CONSTRAINT payment_venmo_pkey TO payment_method_venmo_pkey;
+
+ALTER TABLE payments.payment_method_venmo
+RENAME CONSTRAINT payment_venmo_payment_method_id_method_fkey TO payment_method_venmo_payment_method_id_method_fkey;
+
+ALTER TABLE payments.payment_method_venmo
+RENAME CONSTRAINT payment_venmo_method_check TO payment_method_venmo_method_check;
+
+-- +goose Down
+ALTER TABLE payments.payment_method_venmo
+RENAME CONSTRAINT payment_method_venmo_method_check TO payment_venmo_method_check;
+
+ALTER TABLE payments.payment_method_venmo
+RENAME CONSTRAINT payment_method_venmo_payment_method_id_method_fkey TO payment_venmo_payment_method_id_method_fkey;
+
+ALTER TABLE payments.payment_method_venmo
+RENAME CONSTRAINT payment_method_venmo_pkey TO payment_venmo_pkey;
+
+ALTER TABLE payments.payment_method_paypal
+RENAME CONSTRAINT payment_method_paypal_method_check TO payment_paypal_method_check;
+
+ALTER TABLE payments.payment_method_paypal
+RENAME CONSTRAINT payment_method_paypal_payment_method_id_method_fkey TO payment_paypal_payment_method_id_method_fkey;
+
+ALTER TABLE payments.payment_method_paypal
+RENAME CONSTRAINT payment_method_paypal_pkey TO payment_paypal_pkey;
+
+ALTER TABLE payments.payment_method_zelle
+RENAME CONSTRAINT payment_method_zelle_method_check TO payment_zelle_method_check;
+
+ALTER TABLE payments.payment_method_zelle
+RENAME CONSTRAINT payment_method_zelle_payment_method_id_method_fkey TO payment_zelle_payment_method_id_method_fkey;
+
+ALTER TABLE payments.payment_method_zelle
+RENAME CONSTRAINT payment_method_zelle_pkey TO payment_zelle_pkey;
+
+ALTER TABLE payments.payment_method_venmo
+RENAME TO payment_venmo;
+
+ALTER TABLE payments.payment_method_paypal
+RENAME TO payment_paypal;
+
+ALTER TABLE payments.payment_method_zelle
+RENAME TO payment_zelle;

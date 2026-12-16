@@ -56,7 +56,12 @@ const createStudent = `-- name: CreateStudent :one
 INSERT INTO
   students.students (first_name, last_name, instrument, email)
 VALUES
-  ($1, $2, $3, $4)
+  (
+    $1,
+    $2,
+    $3,
+    $4
+  )
 RETURNING
   id,
   first_name,
