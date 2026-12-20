@@ -272,7 +272,7 @@ WHERE
 RETURNING
   *;
 
--- name: UpdateOnlineMeetingLink :one
+-- name: UpdateLessonOnlineMeetingLink :one
 -- Updates an online meeting link and returns the updated record
 UPDATE schedules.lesson_online_link
 SET

@@ -90,7 +90,7 @@ ORDER BY
 LIMIT
   1;
 
--- name: GetParentsByStudentID :many
+-- name: ListParentsByStudents :many
 -- Retrieves parents for a specific student
 SELECT
   p.id,
@@ -104,7 +104,7 @@ FROM
 WHERE
   sp.student_id = sqlc.arg (student_id);
 
--- name: GetStudents :many
+-- name: ListStudents :many
 -- Retrieves all students ordered by name, grouped by active status
 SELECT
   s.id,

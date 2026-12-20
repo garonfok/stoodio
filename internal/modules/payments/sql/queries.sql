@@ -240,7 +240,7 @@ ORDER BY
   is_preferred DESC,
   m.created_at ASC;
 
--- name: GetPaymentById :one
+-- name: GetPayment :one
 -- Retrieves a payment by its id
 SELECT
   *
