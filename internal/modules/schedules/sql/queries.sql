@@ -163,6 +163,45 @@ ORDER BY
 LIMIT
   1;
 
+-- name: GetSchedule :one
+-- Retrieves a recurring lesson schedule with the default location
+SELECT
+  s.*,
+  l.link AS default_online_link,
+  a.address_name,
+  a.line_1 AS address_line_1,
+  a.line_2 AS address_line_2,
+  a.locality AS address_locality,
+  a.administrative_area AS address_admin_area,
+  a.postal_code AS address_postal_code
+FROM
+  schedules.lesson_schedules s
+  LEFT JOIN schedules.default_online_link l ON l.schedule_id = s.id
+  LEFT JOIN schedules.default_address l ON a.schedule_id = s.id
+WHERE
+  s.id = sqlc.arg (id);
+
+-- name: ListSchedulesByStudent :many
+-- Retrieves a student's recurring lesson schedules with the default location
+SELECT
+  s.*,
+  l.link AS default_online_link,
+  a.address_name,
+  a.line_1 AS address_line_1,
+  a.line_2 AS address_line_2,
+  a.locality AS address_locality,
+  a.administrative_area AS address_admin_area,
+  a.postal_code AS address_postal_code
+FROM
+  schedules.lesson_schedules s
+  LEFT JOIN schedules.default_online_link l ON l.schedule_id = s.id
+  LEFT JOIN schedules.default_address l ON a.schedule_id = s.id
+WHERE
+  s.student_id = sqlc.arg (student_id)
+ORDER BY
+  s.day_of_week,
+  s.start_time;
+
 -- name: ListLessonsBetween :many
 -- Retrieves all lessons happening between two timestamps
 SELECT
