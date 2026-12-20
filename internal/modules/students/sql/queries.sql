@@ -48,7 +48,7 @@ VALUES
   (sqlc.arg (student_id), sqlc.arg (parent_id));
 
 -- name: GetStudent :one
--- Retrieves a single active student by ID
+-- Retrieves a single non-deleted student by ID
 SELECT
   s.id,
   s.first_name,
@@ -56,22 +56,10 @@ SELECT
   s.instrument,
   s.email,
   s.created_at,
-  COALESCE(sh.is_active, TRUE) AS is_active
+  COALESCE(cs.is_active, TRUE) AS is_active
 FROM
   students.students s
-  LEFT JOIN LATERAL (
-    SELECT
-      is_active
-    FROM
-      students.student_status_history
-    WHERE
-      student_id = s.id
-    ORDER BY
-      created_at DESC,
-      id DESC
-    LIMIT
-      1
-  ) sh ON TRUE
+  LEFT JOIN students.current_status cs ON cs.student_id = s.id
 WHERE
   s.id = sqlc.arg (id)
   AND s.deleted_at IS NULL;
@@ -112,27 +100,14 @@ SELECT
   s.last_name,
   s.instrument,
   s.email,
-  s.created_at,
-  COALESCE(sh.is_active, TRUE) AS is_active
+  COALESCE(cs.is_active, TRUE) AS is_active
 FROM
   students.students s
-  LEFT JOIN LATERAL (
-    SELECT
-      is_active
-    FROM
-      students.student_status_history
-    WHERE
-      student_id = s.id
-    ORDER BY
-      created_at DESC,
-      id DESC
-    LIMIT
-      1
-  ) sh ON TRUE
+  LEFT JOIN students.current_status cs ON cs.student_id = s.id
 WHERE
   s.deleted_at IS NULL
 ORDER BY
-  sh.is_active DESC,
+  is_active DESC,
   s.last_name ASC NULLS LAST,
   s.first_name ASC;
 
