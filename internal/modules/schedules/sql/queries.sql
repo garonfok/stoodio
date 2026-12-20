@@ -252,6 +252,26 @@ WHERE
 RETURNING
   *;
 
+-- name: UpdateDefaultOnlineMeetingLink :one
+-- Updates a default online meeting link and returns the updated record
+UPDATE schedules.default_online_link
+SET
+  link = sqlc.arg (link)
+WHERE
+  schedule_id = sqlc.arg (schedule_id)
+RETURNING
+  *;
+
+-- name: UpdateDefaultAddress :one
+-- Updates a default address and returns the updated record
+UPDATE schedules.default_address
+SET
+  link = sqlc.arg (link)
+WHERE
+  address = sqlc.arg (address)
+RETURNING
+  *;
+
 -- name: UpdateOnlineMeetingLink :one
 -- Updates an online meeting link and returns the updated record
 UPDATE schedules.lesson_online_link
