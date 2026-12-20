@@ -109,8 +109,7 @@ VALUES
     sqlc.arg (description),
     sqlc.arg (source_type),
     sqlc.arg (source_id)
-  ) ON CONFLICT ON CONSTRAINT charges_source_unique
-DO NOTHING
+  )
 RETURNING
   *;
 
@@ -305,10 +304,34 @@ SELECT
     ),
     0
   )::NUMERIC AS charged,
-  COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'pending'), 0)::NUMERIC AS pending,
-  COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'cleared'), 0)::NUMERIC AS cleared,
-  COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'bounced'), 0)::NUMERIC AS bounced,
-  COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'refunded'), 0)::NUMERIC AS refunded,
+  COALESCE(
+    SUM(p.amount) FILTER (
+      WHERE
+        p.status = 'pending'
+    ),
+    0
+  )::NUMERIC AS pending,
+  COALESCE(
+    SUM(p.amount) FILTER (
+      WHERE
+        p.status = 'cleared'
+    ),
+    0
+  )::NUMERIC AS cleared,
+  COALESCE(
+    SUM(p.amount) FILTER (
+      WHERE
+        p.status = 'bounced'
+    ),
+    0
+  )::NUMERIC AS bounced,
+  COALESCE(
+    SUM(p.amount) FILTER (
+      WHERE
+        p.status = 'refunded'
+    ),
+    0
+  )::NUMERIC AS refunded,
 FROM
   payments.payments p
 WHERE
