@@ -217,11 +217,7 @@ SELECT
   m.billing_profile_id,
   m.method,
   m.created_at,
-  (
-    bp.preferred_payment_method_id IS NOT DISTINCT
-    FROM
-      m.id
-  )::BOOLEAN AS is_preferred,
+  COALESCE(bp.preferred_payment_method_id = m.id, FALSE) AS is_preferred,
   z.recipient_name AS zelle_recipient_name,
   z.phone_number AS zelle_phone_number,
   z.email AS zelle_email,
@@ -230,7 +226,7 @@ SELECT
   v.username AS venmo_username
 FROM
   payments.payment_methods m
-  LEFT JOIN payments.billing_profiles bp ON bp.id = m.billing_profile_id
+  INNER JOIN payments.billing_profiles bp ON bp.id = m.billing_profile_id
   LEFT JOIN payments.payment_method_zelle z ON z.payment_method_id = m.id
   LEFT JOIN payments.payment_method_paypal p ON p.payment_method_id = m.id
   LEFT JOIN payments.payment_method_venmo v ON v.payment_method_id = m.id
