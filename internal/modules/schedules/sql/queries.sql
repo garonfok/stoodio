@@ -172,7 +172,7 @@ SELECT
 FROM
   schedules.lesson_schedules s
   LEFT JOIN schedules.default_online_link l ON l.schedule_id = s.id
-  LEFT JOIN schedules.default_address l ON a.schedule_id = s.id
+  LEFT JOIN schedules.default_address a ON a.schedule_id = s.id
 WHERE
   s.id = sqlc.arg (id);
 
@@ -190,7 +190,7 @@ SELECT
 FROM
   schedules.lesson_schedules s
   LEFT JOIN schedules.default_online_link l ON l.schedule_id = s.id
-  LEFT JOIN schedules.default_address l ON a.schedule_id = s.id
+  LEFT JOIN schedules.default_address a ON a.schedule_id = s.id
 WHERE
   s.student_id = sqlc.arg (student_id)
 ORDER BY
