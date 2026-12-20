@@ -322,7 +322,7 @@ RETURNING
   *;
 
 -- name: UpdateLesson :one
--- Updates a lesson occurence and returns the updated record
+-- Updates a lesson occurrence and returns the updated record
 UPDATE schedules.lesson_occurrences
 SET
   schedule_id = CASE
