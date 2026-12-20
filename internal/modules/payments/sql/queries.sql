@@ -104,11 +104,11 @@ INSERT INTO
   )
 VALUES
   (
-    sqlc.arg (student_id)::UUID,
-    sqlc.arg (amount)::NUMERIC(10, 2),
-    sqlc.arg (description)::TEXT,
-    sqlc.arg (source_type)::payments.charge_source,
-    sqlc.arg (source_id)::TEXT
+    sqlc.arg (student_id),
+    sqlc.arg (amount),
+    sqlc.arg (description),
+    sqlc.arg (source_type),
+    sqlc.arg (source_id)
   ) ON CONFLICT ON CONSTRAINT charges_source_unique
 DO NOTHING
 RETURNING
