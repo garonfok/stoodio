@@ -128,7 +128,7 @@ FROM
   LEFT JOIN schedules.lesson_online_link l ON o.id = l.lesson_id
   LEFT JOIN schedules.lesson_address a ON o.id = a.lesson_id
 WHERE
-  o.scheduled_date > CURRENT_TIMESTAMP
+  o.scheduled_date > sqlc.arg(after)
   AND o.status = 'scheduled'
 ORDER BY
   o.scheduled_date ASC
