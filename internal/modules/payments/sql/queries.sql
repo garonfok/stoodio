@@ -197,12 +197,10 @@ RETURNING
 UPDATE payments.payments
 SET
   status = sqlc.arg (status)::payments.payment_status,
-  settled_at = CASE
-    WHEN sqlc.arg (status)::payments.payment_status IN ('cleared', 'refunded') THEN COALESCE(settled_at, CURRENT_TIMESTAMP)
-    ELSE NULL
-  END
+  settled_at = sqlc.narg(settled_at)::TIMESTAMPTZ
 WHERE
   id = sqlc.arg (id)
+  AND status = sqlc.arg (expected_status)::payments.payment_status
 RETURNING
   *;
 
