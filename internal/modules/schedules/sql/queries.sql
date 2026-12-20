@@ -238,12 +238,35 @@ RETURNING
   *;
 
 -- name: UpdateDefaultAddress :one
--- Updates a default address and returns the updated record
+-- Updates a schedule's default address and returns the updated record
 UPDATE schedules.default_address
 SET
-  link = sqlc.arg (link)
+  address_name = CASE
+    WHEN sqlc.arg (update_address_name)::BOOLEAN THEN sqlc.narg (address_name)::TEXT
+    ELSE address_name
+  END,
+  line_1 = CASE
+    WHEN sqlc.arg (update_line_1)::BOOLEAN THEN sqlc.arg (line_1)::TEXT
+    ELSE line_1
+  END,
+  line_2 = CASE
+    WHEN sqlc.arg (update_line_2)::BOOLEAN THEN sqlc.narg (line_2)::TEXT
+    ELSE line_2
+  END,
+  locality = CASE
+    WHEN sqlc.arg (update_locality)::BOOLEAN THEN sqlc.arg (locality)::TEXT
+    ELSE locality
+  END,
+  administrative_area = CASE
+    WHEN sqlc.arg (update_administrative_area)::BOOLEAN THEN sqlc.arg (administrative_area)::CHAR(2)
+    ELSE administrative_area
+  END,
+  postal_code = CASE
+    WHEN sqlc.arg (update_postal_code)::BOOLEAN THEN sqlc.narg (postal_code)::TEXT
+    ELSE postal_code
+  END
 WHERE
-  address = sqlc.arg (address)
+  schedule_id = sqlc.arg (schedule_id)
 RETURNING
   *;
 
