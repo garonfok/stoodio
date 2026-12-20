@@ -137,6 +137,7 @@ FROM
 WHERE
   c.id = sqlc.arg (charge_id)::UUID
   AND c.reverses_charge_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM payments.charges r WHERE r.reverses_charge_id = c.id)
 RETURNING
   *;
 
