@@ -75,7 +75,7 @@ VALUES
     sqlc.arg (student_id),
     sqlc.arg (scheduled_date),
     COALESCE(
-      sqlc.narg (status)::payments.payment_status,
+      sqlc.narg (status)::schedules.lesson_status,
       'scheduled'
     ),
     sqlc.narg (notes),
