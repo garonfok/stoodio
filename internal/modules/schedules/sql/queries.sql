@@ -133,28 +133,17 @@ LIMIT
   1;
 
 -- name: GetUpcomingLessonByStudent :one
--- Retrieves the single most upcoming lesson by student id
+-- Retrieves a student's next scheduled lesson after a given time
 SELECT
-  o.*,
-  l.link AS online_link,
-  a.address_name,
-  a.line_1 AS address_line_1,
-  a.line_2 AS address_line_2,
-  a.locality AS address_locality,
-  a.administrative_area AS address_admin_area,
-  a.postal_code AS address_postal_code
+  *
 FROM
-  schedules.lesson_occurrences o
-  LEFT JOIN schedules.lesson_online_link l ON o.id = l.lesson_id
-  LEFT JOIN schedules.lesson_address a ON o.id = a.lesson_id
+  schedules.lesson_details
 WHERE
-  o.scheduled_date > sqlc.arg (
-    after
-  )
-  AND o.status = 'scheduled'
-  AND o.student_id = sqlc.arg (student_id)
+  scheduled_date > sqlc.arg (after)
+  AND status = 'scheduled'
+  AND student_id = sqlc.arg (student_id)
 ORDER BY
-  o.scheduled_date ASC
+  scheduled_date ASC
 LIMIT
   1;
 
