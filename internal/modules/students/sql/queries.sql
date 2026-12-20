@@ -56,7 +56,7 @@ SELECT
   s.instrument,
   s.email,
   s.created_at,
-  COALESCE(cs.is_active, TRUE) AS is_active
+  s.is_active
 FROM
   students.students s
   LEFT JOIN students.current_status cs ON cs.student_id = s.id
@@ -100,7 +100,7 @@ SELECT
   s.last_name,
   s.instrument,
   s.email,
-  COALESCE(cs.is_active, TRUE) AS is_active
+  s.is_active
 FROM
   students.students s
   LEFT JOIN students.current_status cs ON cs.student_id = s.id
