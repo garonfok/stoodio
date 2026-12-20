@@ -130,12 +130,13 @@ SELECT
   c.amount * -1,
   sqlc.arg (description)::TEXT,
   'reversal',
-  c.id,
+  c.id::TEXT,
   c.id
 FROM
   payments.charges c
 WHERE
   c.id = sqlc.arg (charge_id)::UUID
+  AND c.reverses_charge_id IS NULL
 RETURNING
   *;
 
