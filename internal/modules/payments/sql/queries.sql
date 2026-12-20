@@ -92,6 +92,53 @@ VALUES
 RETURNING
   *;
 
+-- name: CreateCharge :one
+-- Creates a new charge and returns the created record
+INSERT INTO
+  payments.charges (
+    student_id,
+    amount,
+    description,
+    source_type,
+    source_id
+  )
+VALUES
+  (
+    sqlc.arg (student_id)::UUID,
+    sqlc.arg (amount)::NUMERIC(10, 2),
+    sqlc.arg (description)::TEXT,
+    sqlc.arg (source_type)::payments.charge_source,
+    sqlc.arg (source_id)::TEXT
+  ) ON CONFLICT ON CONSTRAINT charges_source_unique
+DO NOTHING
+RETURNING
+  *;
+
+-- name: CreateReversal :one
+-- Creates a new charge reversal and returns the created record
+INSERT INTO
+  payments.charges (
+    student_id,
+    amount,
+    description,
+    source_type,
+    source_id,
+    reverses_charge_id
+  )
+SELECT
+  c.student_id,
+  c.amount * -1,
+  sqlc.arg (description)::TEXT,
+  'reversal',
+  c.id,
+  c.id
+FROM
+  payments.charges c
+WHERE
+  c.id = sqlc.arg (charge_id)::UUID
+RETURNING
+  *;
+
 -- name: GetBillingProfileByStudent :one
 -- Retrieves a billing profile associated with a student
 SELECT
@@ -206,6 +253,36 @@ WHERE
   student_id = sqlc.arg (student_id)
 ORDER BY
   received_at DESC;
+
+-- name: GetCharge :one
+-- Retrieves a charge by its id
+SELECT
+  *
+FROM
+  payments.charges
+WHERE
+  id = sqlc.arg (id);
+
+-- name: GetChargeBySource :one
+-- Retrieves a charge by its source
+SELECT
+  *
+FROM
+  payments.charges
+WHERE
+  source_type = sqlc.arg (source_type)::payments.charge_source
+  AND source_id = sqlc.arg (source_id)::TEXT;
+
+-- name: ListChargesByStudent :many
+-- Retrieves all charges associated with a student id
+SELECT
+  *
+FROM
+  payments.charges
+WHERE
+  student_id = sqlc.arg (student_id)::UUID
+ORDER BY
+  created_at DESC;
 
 -- name: DeleteBillingProfile :execrows
 -- Removes a billing profile from the database
