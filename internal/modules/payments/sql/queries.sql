@@ -254,7 +254,8 @@ FROM
 WHERE
   student_id = sqlc.arg (student_id)
 ORDER BY
-  received_at DESC;
+  received_at DESC,
+  id DESC;
 
 -- name: GetCharge :one
 -- Retrieves a charge by its id
@@ -284,7 +285,8 @@ FROM
 WHERE
   student_id = sqlc.arg (student_id)::UUID
 ORDER BY
-  created_at DESC;
+  created_at DESC,
+  id DESC;
 
 -- name: GetLedgerTotals :one
 -- Retrieves the sum of a student's charges and payments by status
