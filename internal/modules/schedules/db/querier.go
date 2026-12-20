@@ -6,6 +6,7 @@ package schedules
 
 import (
 	"context"
+	"time"
 )
 
 type Querier interface {
@@ -26,7 +27,7 @@ type Querier interface {
 	// Removes a schedule from the database
 	DeleteSchedule(ctx context.Context, id int64) (int64, error)
 	// Retrieves the single most upcoming lesson
-	GetUpcomingLesson(ctx context.Context) (GetUpcomingLessonRow, error)
+	GetUpcomingLesson(ctx context.Context, after time.Time) (GetUpcomingLessonRow, error)
 	// Retrieves all lessons happening between two timestamps
 	ListLessonsBetween(ctx context.Context, arg ListLessonsBetweenParams) ([]ListLessonsBetweenRow, error)
 	// Updates a lesson occurence and returns the updated record

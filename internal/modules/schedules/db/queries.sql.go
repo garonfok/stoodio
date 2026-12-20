@@ -331,7 +331,7 @@ FROM
   LEFT JOIN schedules.lesson_online_link l ON o.id = l.lesson_id
   LEFT JOIN schedules.lesson_address a ON o.id = a.lesson_id
 WHERE
-  o.scheduled_date > CURRENT_TIMESTAMP
+  o.scheduled_date > $1
   AND o.status = 'scheduled'
 ORDER BY
   o.scheduled_date ASC
@@ -359,8 +359,8 @@ type GetUpcomingLessonRow struct {
 }
 
 // Retrieves the single most upcoming lesson
-func (q *Queries) GetUpcomingLesson(ctx context.Context) (GetUpcomingLessonRow, error) {
-	row := q.db.QueryRow(ctx, getUpcomingLesson)
+func (q *Queries) GetUpcomingLesson(ctx context.Context, after time.Time) (GetUpcomingLessonRow, error) {
+	row := q.db.QueryRow(ctx, getUpcomingLesson, after)
 	var i GetUpcomingLessonRow
 	err := row.Scan(
 		&i.ID,

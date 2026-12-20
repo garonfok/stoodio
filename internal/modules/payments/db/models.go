@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
 )
 
@@ -284,7 +283,7 @@ func (ns NullSchedulesLessonStatus) Value() (driver.Value, error) {
 
 type PaymentsAccountBalance struct {
 	StudentID        uuid.UUID   `json:"student_id"`
-	BillingProfileID pgtype.UUID `json:"billing_profile_id"`
+	BillingProfileID *uuid.UUID  `json:"billing_profile_id"`
 	BalanceDue       interface{} `json:"balance_due"`
 }
 
@@ -292,7 +291,7 @@ type PaymentsBillingProfile struct {
 	ID                       uuid.UUID       `json:"id"`
 	StudentID                uuid.UUID       `json:"student_id"`
 	DefaultRate              decimal.Decimal `json:"default_rate"`
-	PreferredPaymentMethodID pgtype.UUID     `json:"preferred_payment_method_id"`
+	PreferredPaymentMethodID *uuid.UUID      `json:"preferred_payment_method_id"`
 	CreatedAt                time.Time       `json:"created_at"`
 	UpdatedAt                time.Time       `json:"updated_at"`
 }
@@ -304,7 +303,7 @@ type PaymentsCharge struct {
 	Description      string               `json:"description"`
 	SourceType       PaymentsChargeSource `json:"source_type"`
 	SourceID         string               `json:"source_id"`
-	ReversesChargeID pgtype.UUID          `json:"reverses_charge_id"`
+	ReversesChargeID *uuid.UUID           `json:"reverses_charge_id"`
 	CreatedAt        time.Time            `json:"created_at"`
 }
 
@@ -316,7 +315,7 @@ type PaymentsPayment struct {
 	Status            PaymentsPaymentStatus     `json:"status"`
 	ExternalReference *string                   `json:"external_reference"`
 	ReceivedAt        time.Time                 `json:"received_at"`
-	SettledAt         pgtype.Timestamptz        `json:"settled_at"`
+	SettledAt         *time.Time                `json:"settled_at"`
 	CreatedAt         time.Time                 `json:"created_at"`
 	UpdatedAt         time.Time                 `json:"updated_at"`
 }
@@ -410,13 +409,13 @@ type StudentsParent struct {
 }
 
 type StudentsStudent struct {
-	ID         uuid.UUID          `json:"id"`
-	FirstName  string             `json:"first_name"`
-	LastName   *string            `json:"last_name"`
-	Instrument string             `json:"instrument"`
-	Email      *string            `json:"email"`
-	CreatedAt  time.Time          `json:"created_at"`
-	DeletedAt  pgtype.Timestamptz `json:"deleted_at"`
+	ID         uuid.UUID  `json:"id"`
+	FirstName  string     `json:"first_name"`
+	LastName   *string    `json:"last_name"`
+	Instrument string     `json:"instrument"`
+	Email      *string    `json:"email"`
+	CreatedAt  time.Time  `json:"created_at"`
+	DeletedAt  *time.Time `json:"deleted_at"`
 }
 
 type StudentsStudentStatusHistory struct {

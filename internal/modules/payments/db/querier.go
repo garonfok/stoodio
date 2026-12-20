@@ -13,6 +13,10 @@ import (
 type Querier interface {
 	// Inserts a new billing profile and returns the created record
 	CreateBillingProfile(ctx context.Context, arg CreateBillingProfileParams) (PaymentsBillingProfile, error)
+	// Creates a new charge and returns the created record
+	CreateCharge(ctx context.Context, arg CreateChargeParams) (PaymentsCharge, error)
+	// Inserts a new payment and returns the created record
+	CreatePayment(ctx context.Context, arg CreatePaymentParams) (PaymentsPayment, error)
 	// Inserts a new payment method and returns the created record
 	CreatePaymentMethod(ctx context.Context, arg CreatePaymentMethodParams) (PaymentsPaymentMethod, error)
 	// Inserts a new Paypal payment method and returns the created record
@@ -21,16 +25,36 @@ type Querier interface {
 	CreatePaymentMethodVenmo(ctx context.Context, arg CreatePaymentMethodVenmoParams) (PaymentsPaymentMethodVenmo, error)
 	// Inserts a new Zelle payment method and returns the created record
 	CreatePaymentMethodZelle(ctx context.Context, arg CreatePaymentMethodZelleParams) (PaymentsPaymentMethodZelle, error)
+	// Creates a new charge reversal and returns the created record
+	CreateReversal(ctx context.Context, arg CreateReversalParams) (PaymentsCharge, error)
 	// Removes a billing profile from the database
 	DeleteBillingProfile(ctx context.Context, id uuid.UUID) (int64, error)
 	// Removes a payment method and its details; clears it as the preferred method if needed
 	DeletePaymentMethod(ctx context.Context, id uuid.UUID) (int64, error)
+	// Retrieves the account balance associated with a student id
+	GetAccountBalance(ctx context.Context, studentID uuid.UUID) (GetAccountBalanceRow, error)
 	// Retrieves a billing profile associated with a student
 	GetBillingProfileByStudent(ctx context.Context, studentID uuid.UUID) (PaymentsBillingProfile, error)
+	// Retrieves a charge by its id
+	GetCharge(ctx context.Context, id uuid.UUID) (PaymentsCharge, error)
+	// Retrieves a charge by its source
+	GetChargeBySource(ctx context.Context, arg GetChargeBySourceParams) (PaymentsCharge, error)
+	// Retrieves a payment by its id
+	GetPaymentById(ctx context.Context, id uuid.UUID) (PaymentsPayment, error)
+	// Retrieves all account balances
+	ListAccountBalances(ctx context.Context) ([]ListAccountBalancesRow, error)
+	// Retrieves all charges associated with a student id
+	ListChargesByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsCharge, error)
 	// Retrieves a billing profile's payment methods with their details
 	ListPaymentMethodsByBillingProfile(ctx context.Context, billingProfileID uuid.UUID) ([]ListPaymentMethodsByBillingProfileRow, error)
+	// Retrieves all payments associated with a student id
+	ListPaymentsByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsPayment, error)
 	// Updates a billing profile and returns the updated record
 	UpdateBillingProfile(ctx context.Context, arg UpdateBillingProfileParams) (PaymentsBillingProfile, error)
+	// Updates a payment and returns the updated record
+	UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (PaymentsPayment, error)
+	// Updates a payment status and returns the updated record
+	UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStatusParams) (PaymentsPayment, error)
 }
 
 var _ Querier = (*Queries)(nil)

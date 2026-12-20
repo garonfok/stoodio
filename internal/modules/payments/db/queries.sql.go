@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
 )
 
@@ -37,6 +36,131 @@ func (q *Queries) CreateBillingProfile(ctx context.Context, arg CreateBillingPro
 		&i.StudentID,
 		&i.DefaultRate,
 		&i.PreferredPaymentMethodID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createCharge = `-- name: CreateCharge :one
+INSERT INTO
+  payments.charges (
+    student_id,
+    amount,
+    description,
+    source_type,
+    source_id
+  )
+VALUES
+  (
+    $1::UUID,
+    $2::NUMERIC(10, 2),
+    $3::TEXT,
+    $4::payments.charge_source,
+    $5::TEXT
+  ) ON CONFLICT ON CONSTRAINT charges_source_unique
+DO NOTHING
+RETURNING
+  id, student_id, amount, description, source_type, source_id, reverses_charge_id, created_at
+`
+
+type CreateChargeParams struct {
+	StudentID   uuid.UUID            `json:"student_id"`
+	Amount      decimal.Decimal      `json:"amount"`
+	Description string               `json:"description"`
+	SourceType  PaymentsChargeSource `json:"source_type"`
+	SourceID    string               `json:"source_id"`
+}
+
+// Creates a new charge and returns the created record
+func (q *Queries) CreateCharge(ctx context.Context, arg CreateChargeParams) (PaymentsCharge, error) {
+	row := q.db.QueryRow(ctx, createCharge,
+		arg.StudentID,
+		arg.Amount,
+		arg.Description,
+		arg.SourceType,
+		arg.SourceID,
+	)
+	var i PaymentsCharge
+	err := row.Scan(
+		&i.ID,
+		&i.StudentID,
+		&i.Amount,
+		&i.Description,
+		&i.SourceType,
+		&i.SourceID,
+		&i.ReversesChargeID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createPayment = `-- name: CreatePayment :one
+INSERT INTO
+  payments.payments (
+    student_id,
+    amount,
+    transaction_method,
+    status,
+    external_reference,
+    received_at,
+    settled_at
+  )
+VALUES
+  (
+    $1,
+    $2,
+    $3,
+    COALESCE(
+      $4::payments.payment_status,
+      'pending'
+    ),
+    $5,
+    COALESCE(
+      $6::TIMESTAMPTZ,
+      CURRENT_TIMESTAMP
+    ),
+    CASE
+      WHEN COALESCE(
+        $4::payments.payment_status,
+        'pending'
+      ) IN ('cleared', 'refunded') THEN CURRENT_TIMESTAMP
+      ELSE NULL
+    END
+  )
+RETURNING
+  id, student_id, amount, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+`
+
+type CreatePaymentParams struct {
+	StudentID         uuid.UUID                 `json:"student_id"`
+	Amount            decimal.Decimal           `json:"amount"`
+	TransactionMethod PaymentsTransactionMethod `json:"transaction_method"`
+	Status            *PaymentsPaymentStatus    `json:"status"`
+	ExternalReference *string                   `json:"external_reference"`
+	ReceivedAt        *time.Time                `json:"received_at"`
+}
+
+// Inserts a new payment and returns the created record
+func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (PaymentsPayment, error) {
+	row := q.db.QueryRow(ctx, createPayment,
+		arg.StudentID,
+		arg.Amount,
+		arg.TransactionMethod,
+		arg.Status,
+		arg.ExternalReference,
+		arg.ReceivedAt,
+	)
+	var i PaymentsPayment
+	err := row.Scan(
+		&i.ID,
+		&i.StudentID,
+		&i.Amount,
+		&i.TransactionMethod,
+		&i.Status,
+		&i.ExternalReference,
+		&i.ReceivedAt,
+		&i.SettledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -164,6 +288,54 @@ func (q *Queries) CreatePaymentMethodZelle(ctx context.Context, arg CreatePaymen
 	return i, err
 }
 
+const createReversal = `-- name: CreateReversal :one
+INSERT INTO
+  payments.charges (
+    student_id,
+    amount,
+    description,
+    source_type,
+    source_id,
+    reverses_charge_id
+  )
+SELECT
+  c.student_id,
+  c.amount * -1,
+  $1::TEXT,
+  'reversal',
+  c.id::TEXT,
+  c.id
+FROM
+  payments.charges c
+WHERE
+  c.id = $2::UUID
+  AND c.reverses_charge_id IS NULL
+RETURNING
+  id, student_id, amount, description, source_type, source_id, reverses_charge_id, created_at
+`
+
+type CreateReversalParams struct {
+	Description string    `json:"description"`
+	ChargeID    uuid.UUID `json:"charge_id"`
+}
+
+// Creates a new charge reversal and returns the created record
+func (q *Queries) CreateReversal(ctx context.Context, arg CreateReversalParams) (PaymentsCharge, error) {
+	row := q.db.QueryRow(ctx, createReversal, arg.Description, arg.ChargeID)
+	var i PaymentsCharge
+	err := row.Scan(
+		&i.ID,
+		&i.StudentID,
+		&i.Amount,
+		&i.Description,
+		&i.SourceType,
+		&i.SourceID,
+		&i.ReversesChargeID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const deleteBillingProfile = `-- name: DeleteBillingProfile :execrows
 DELETE FROM payments.billing_profiles
 WHERE
@@ -194,6 +366,31 @@ func (q *Queries) DeletePaymentMethod(ctx context.Context, id uuid.UUID) (int64,
 	return result.RowsAffected(), nil
 }
 
+const getAccountBalance = `-- name: GetAccountBalance :one
+SELECT
+  student_id,
+  billing_profile_id,
+  balance_due::NUMERIC(10, 2) AS balance_due
+FROM
+  payments.account_balances
+WHERE
+  student_id = $1
+`
+
+type GetAccountBalanceRow struct {
+	StudentID        uuid.UUID       `json:"student_id"`
+	BillingProfileID *uuid.UUID      `json:"billing_profile_id"`
+	BalanceDue       decimal.Decimal `json:"balance_due"`
+}
+
+// Retrieves the account balance associated with a student id
+func (q *Queries) GetAccountBalance(ctx context.Context, studentID uuid.UUID) (GetAccountBalanceRow, error) {
+	row := q.db.QueryRow(ctx, getAccountBalance, studentID)
+	var i GetAccountBalanceRow
+	err := row.Scan(&i.StudentID, &i.BillingProfileID, &i.BalanceDue)
+	return i, err
+}
+
 const getBillingProfileByStudent = `-- name: GetBillingProfileByStudent :one
 SELECT
   id, student_id, default_rate, preferred_payment_method_id, created_at, updated_at
@@ -216,6 +413,171 @@ func (q *Queries) GetBillingProfileByStudent(ctx context.Context, studentID uuid
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const getCharge = `-- name: GetCharge :one
+SELECT
+  id, student_id, amount, description, source_type, source_id, reverses_charge_id, created_at
+FROM
+  payments.charges
+WHERE
+  id = $1
+`
+
+// Retrieves a charge by its id
+func (q *Queries) GetCharge(ctx context.Context, id uuid.UUID) (PaymentsCharge, error) {
+	row := q.db.QueryRow(ctx, getCharge, id)
+	var i PaymentsCharge
+	err := row.Scan(
+		&i.ID,
+		&i.StudentID,
+		&i.Amount,
+		&i.Description,
+		&i.SourceType,
+		&i.SourceID,
+		&i.ReversesChargeID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getChargeBySource = `-- name: GetChargeBySource :one
+SELECT
+  id, student_id, amount, description, source_type, source_id, reverses_charge_id, created_at
+FROM
+  payments.charges
+WHERE
+  source_type = $1::payments.charge_source
+  AND source_id = $2::TEXT
+`
+
+type GetChargeBySourceParams struct {
+	SourceType PaymentsChargeSource `json:"source_type"`
+	SourceID   string               `json:"source_id"`
+}
+
+// Retrieves a charge by its source
+func (q *Queries) GetChargeBySource(ctx context.Context, arg GetChargeBySourceParams) (PaymentsCharge, error) {
+	row := q.db.QueryRow(ctx, getChargeBySource, arg.SourceType, arg.SourceID)
+	var i PaymentsCharge
+	err := row.Scan(
+		&i.ID,
+		&i.StudentID,
+		&i.Amount,
+		&i.Description,
+		&i.SourceType,
+		&i.SourceID,
+		&i.ReversesChargeID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getPaymentById = `-- name: GetPaymentById :one
+SELECT
+  id, student_id, amount, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+FROM
+  payments.payments
+WHERE
+  id = $1
+`
+
+// Retrieves a payment by its id
+func (q *Queries) GetPaymentById(ctx context.Context, id uuid.UUID) (PaymentsPayment, error) {
+	row := q.db.QueryRow(ctx, getPaymentById, id)
+	var i PaymentsPayment
+	err := row.Scan(
+		&i.ID,
+		&i.StudentID,
+		&i.Amount,
+		&i.TransactionMethod,
+		&i.Status,
+		&i.ExternalReference,
+		&i.ReceivedAt,
+		&i.SettledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listAccountBalances = `-- name: ListAccountBalances :many
+SELECT
+  student_id,
+  billing_profile_id,
+  balance_due::NUMERIC(10, 2) AS balance_due
+FROM
+  payments.account_balances
+ORDER BY
+  balance_due DESC
+`
+
+type ListAccountBalancesRow struct {
+	StudentID        uuid.UUID       `json:"student_id"`
+	BillingProfileID *uuid.UUID      `json:"billing_profile_id"`
+	BalanceDue       decimal.Decimal `json:"balance_due"`
+}
+
+// Retrieves all account balances
+func (q *Queries) ListAccountBalances(ctx context.Context) ([]ListAccountBalancesRow, error) {
+	rows, err := q.db.Query(ctx, listAccountBalances)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAccountBalancesRow{}
+	for rows.Next() {
+		var i ListAccountBalancesRow
+		if err := rows.Scan(&i.StudentID, &i.BillingProfileID, &i.BalanceDue); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChargesByStudent = `-- name: ListChargesByStudent :many
+SELECT
+  id, student_id, amount, description, source_type, source_id, reverses_charge_id, created_at
+FROM
+  payments.charges
+WHERE
+  student_id = $1::UUID
+ORDER BY
+  created_at DESC
+`
+
+// Retrieves all charges associated with a student id
+func (q *Queries) ListChargesByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsCharge, error) {
+	rows, err := q.db.Query(ctx, listChargesByStudent, studentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PaymentsCharge{}
+	for rows.Next() {
+		var i PaymentsCharge
+		if err := rows.Scan(
+			&i.ID,
+			&i.StudentID,
+			&i.Amount,
+			&i.Description,
+			&i.SourceType,
+			&i.SourceID,
+			&i.ReversesChargeID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPaymentMethodsByBillingProfile = `-- name: ListPaymentMethodsByBillingProfile :many
@@ -295,6 +657,49 @@ func (q *Queries) ListPaymentMethodsByBillingProfile(ctx context.Context, billin
 	return items, nil
 }
 
+const listPaymentsByStudent = `-- name: ListPaymentsByStudent :many
+SELECT
+  id, student_id, amount, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+FROM
+  payments.payments
+WHERE
+  student_id = $1
+ORDER BY
+  received_at DESC
+`
+
+// Retrieves all payments associated with a student id
+func (q *Queries) ListPaymentsByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsPayment, error) {
+	rows, err := q.db.Query(ctx, listPaymentsByStudent, studentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PaymentsPayment{}
+	for rows.Next() {
+		var i PaymentsPayment
+		if err := rows.Scan(
+			&i.ID,
+			&i.StudentID,
+			&i.Amount,
+			&i.TransactionMethod,
+			&i.Status,
+			&i.ExternalReference,
+			&i.ReceivedAt,
+			&i.SettledAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateBillingProfile = `-- name: UpdateBillingProfile :one
 UPDATE payments.billing_profiles
 SET
@@ -316,7 +721,7 @@ type UpdateBillingProfileParams struct {
 	UpdateDefaultRate              bool            `json:"update_default_rate"`
 	DefaultRate                    decimal.Decimal `json:"default_rate"`
 	UpdatePreferredPaymentMethodID bool            `json:"update_preferred_payment_method_id"`
-	PreferredPaymentMethodID       pgtype.UUID     `json:"preferred_payment_method_id"`
+	PreferredPaymentMethodID       *uuid.UUID      `json:"preferred_payment_method_id"`
 	ID                             uuid.UUID       `json:"id"`
 }
 
@@ -335,6 +740,110 @@ func (q *Queries) UpdateBillingProfile(ctx context.Context, arg UpdateBillingPro
 		&i.StudentID,
 		&i.DefaultRate,
 		&i.PreferredPaymentMethodID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updatePayment = `-- name: UpdatePayment :one
+UPDATE payments.payments
+SET
+  amount = CASE
+    WHEN $1::BOOLEAN THEN $2::NUMERIC(10, 2)
+    ELSE amount
+  END,
+  transaction_method = CASE
+    WHEN $3::BOOLEAN THEN $4::payments.transaction_method
+    ELSE transaction_method
+  END,
+  external_reference = CASE
+    WHEN $5::BOOLEAN THEN $6::TEXT
+    ELSE external_reference
+  END,
+  received_at = CASE
+    WHEN $7::BOOLEAN THEN $8::TIMESTAMPTZ
+    ELSE received_at
+  END
+WHERE
+  id = $9
+RETURNING
+  id, student_id, amount, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+`
+
+type UpdatePaymentParams struct {
+	UpdateAmount            bool                      `json:"update_amount"`
+	Amount                  decimal.Decimal           `json:"amount"`
+	UpdateTransactionMethod bool                      `json:"update_transaction_method"`
+	TransactionMethod       PaymentsTransactionMethod `json:"transaction_method"`
+	UpdateExternalReference bool                      `json:"update_external_reference"`
+	ExternalReference       *string                   `json:"external_reference"`
+	UpdateReceivedAt        bool                      `json:"update_received_at"`
+	ReceivedAt              time.Time                 `json:"received_at"`
+	ID                      uuid.UUID                 `json:"id"`
+}
+
+// Updates a payment and returns the updated record
+func (q *Queries) UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (PaymentsPayment, error) {
+	row := q.db.QueryRow(ctx, updatePayment,
+		arg.UpdateAmount,
+		arg.Amount,
+		arg.UpdateTransactionMethod,
+		arg.TransactionMethod,
+		arg.UpdateExternalReference,
+		arg.ExternalReference,
+		arg.UpdateReceivedAt,
+		arg.ReceivedAt,
+		arg.ID,
+	)
+	var i PaymentsPayment
+	err := row.Scan(
+		&i.ID,
+		&i.StudentID,
+		&i.Amount,
+		&i.TransactionMethod,
+		&i.Status,
+		&i.ExternalReference,
+		&i.ReceivedAt,
+		&i.SettledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updatePaymentStatus = `-- name: UpdatePaymentStatus :one
+UPDATE payments.payments
+SET
+  status = $1::payments.payment_status,
+  settled_at = CASE
+    WHEN $1::payments.payment_status IN ('cleared', 'refunded') THEN COALESCE(settled_at, CURRENT_TIMESTAMP)
+    ELSE NULL
+  END
+WHERE
+  id = $2
+RETURNING
+  id, student_id, amount, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+`
+
+type UpdatePaymentStatusParams struct {
+	Status PaymentsPaymentStatus `json:"status"`
+	ID     uuid.UUID             `json:"id"`
+}
+
+// Updates a payment status and returns the updated record
+func (q *Queries) UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStatusParams) (PaymentsPayment, error) {
+	row := q.db.QueryRow(ctx, updatePaymentStatus, arg.Status, arg.ID)
+	var i PaymentsPayment
+	err := row.Scan(
+		&i.ID,
+		&i.StudentID,
+		&i.Amount,
+		&i.TransactionMethod,
+		&i.Status,
+		&i.ExternalReference,
+		&i.ReceivedAt,
+		&i.SettledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
