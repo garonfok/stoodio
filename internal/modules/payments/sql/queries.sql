@@ -329,7 +329,7 @@ SELECT
         p.status = 'refunded'
     ),
     0
-  )::NUMERIC AS refunded,
+  )::NUMERIC AS refunded
 FROM
   payments.payments p
 WHERE
