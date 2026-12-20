@@ -284,6 +284,28 @@ WHERE
 ORDER BY
   created_at DESC;
 
+-- name: GetAccountBalance :one
+-- Retrieves the account balance associated with a student id
+SELECT
+  student_id,
+  billing_profile_id,
+  balance_due::NUMERIC(10, 2) AS balance_due
+FROM
+  payments.account_balances
+WHERE
+  student_id = sqlc.arg (student_id);
+
+-- name: ListAccountBalances :many
+-- Retrieves all account balances
+SELECT
+  student_id,
+  billing_profile_id,
+  balance_due::NUMERIC(10, 2) AS balance_due
+FROM
+  payments.account_balances
+ORDER BY
+  balance_due DESC;
+
 -- name: DeleteBillingProfile :execrows
 -- Removes a billing profile from the database
 DELETE FROM payments.billing_profiles
