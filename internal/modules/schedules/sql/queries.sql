@@ -15,7 +15,10 @@ VALUES
     sqlc.arg (day_of_week),
     sqlc.arg (start_time),
     sqlc.arg (timezone),
-    sqlc.arg (duration_mins),
+    COALESCE(
+      sqlc.narg (duration),
+      60
+    ),
     sqlc.arg (lesson_format)
   )
 RETURNING
@@ -71,7 +74,10 @@ VALUES
     sqlc.narg (schedule_id),
     sqlc.arg (student_id),
     sqlc.arg (scheduled_date),
-    sqlc.arg (status),
+    COALESCE(
+      sqlc.narg (status)::payments.payment_status,
+      'scheduled'
+    ),
     sqlc.narg (notes),
     sqlc.arg (lesson_format)
   )
