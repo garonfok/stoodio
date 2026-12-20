@@ -55,6 +55,43 @@ VALUES
 RETURNING
   *;
 
+-- name: CreatePayment :one
+-- Inserts a new payment and returns the created record
+INSERT INTO
+  payments.payments (
+    student_id,
+    amount,
+    transaction_method,
+    status,
+    external_reference,
+    received_at,
+    settled_at
+  )
+VALUES
+  (
+    sqlc.arg (student_id),
+    sqlc.arg (amount),
+    sqlc.arg (transaction_method),
+    COALESCE(
+      sqlc.narg (status)::payments.payment_status,
+      'pending'
+    ),
+    sqlc.narg (external_reference),
+    COALESCE(
+      sqlc.narg (received_at)::TIMESTAMPTZ,
+      CURRENT_TIMESTAMP
+    ),
+    CASE
+      WHEN COALESCE(
+        sqlc.narg (status)::payments.payment_status,
+        'pending'
+      ) IN ('cleared', 'refunded') THEN CURRENT_TIMESTAMP
+      ELSE NULL
+    END
+  )
+RETURNING
+  *;
+
 -- name: GetBillingProfileByStudent :one
 -- Retrieves a billing profile associated with a student
 SELECT
@@ -75,6 +112,45 @@ SET
   preferred_payment_method_id = CASE
     WHEN sqlc.arg (update_preferred_payment_method_id)::BOOLEAN THEN sqlc.narg (preferred_payment_method_id)::UUID
     ELSE preferred_payment_method_id
+  END
+WHERE
+  id = sqlc.arg (id)
+RETURNING
+  *;
+
+-- name: UpdatePayment :one
+-- Updates a payment and returns the updated record
+UPDATE payments.payments
+SET
+  amount = CASE
+    WHEN sqlc.arg (update_amount)::BOOLEAN THEN sqlc.arg (amount)::NUMERIC(10, 2)
+    ELSE amount
+  END,
+  transaction_method = CASE
+    WHEN sqlc.arg (update_transaction_method)::BOOLEAN THEN sqlc.arg (transaction_method)::payments.transaction_method
+    ELSE transaction_method
+  END,
+  external_reference = CASE
+    WHEN sqlc.arg (update_external_reference)::BOOLEAN THEN sqlc.narg (external_reference)::TEXT
+    ELSE external_reference
+  END,
+  received_at = CASE
+    WHEN sqlc.arg (update_received_at)::BOOLEAN THEN sqlc.arg (received_at)::TIMESTAMPTZ
+    ELSE received_at
+  END
+WHERE
+  id = sqlc.arg (id)
+RETURNING
+  *;
+
+-- name: UpdatePaymentStatus :one
+-- Updates a payment status and returns the updated record
+UPDATE payments.payments
+SET
+  status = sqlc.arg (status)::payments.payment_status,
+  settled_at = CASE
+    WHEN sqlc.arg (status)::payments.payment_status IN ('cleared', 'refunded') THEN COALESCE(settled_at, CURRENT_TIMESTAMP)
+    ELSE NULL
   END
 WHERE
   id = sqlc.arg (id)
@@ -110,6 +186,26 @@ WHERE
 ORDER BY
   is_preferred DESC,
   m.created_at ASC;
+
+-- name: GetPaymentById :one
+-- Retrieves a payment by its id
+SELECT
+  *
+FROM
+  payments.payments
+WHERE
+  id = sqlc.arg (id);
+
+-- name: ListPaymentsByStudent :many
+-- Retrieves all payments associated with a student id
+SELECT
+  *
+FROM
+  payments.payments
+WHERE
+  student_id = sqlc.arg (student_id)
+ORDER BY
+  received_at DESC;
 
 -- name: DeleteBillingProfile :execrows
 -- Removes a billing profile from the database
