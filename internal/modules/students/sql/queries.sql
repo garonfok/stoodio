@@ -56,10 +56,10 @@ SELECT
   s.instrument,
   s.email,
   s.created_at,
-  s.is_active
+  cs.is_active
 FROM
   students.students s
-  LEFT JOIN students.current_status cs ON cs.student_id = s.id
+  INNER JOIN students.current_status cs ON cs.student_id = s.id
 WHERE
   s.id = sqlc.arg (id)
   AND s.deleted_at IS NULL;
@@ -100,7 +100,7 @@ SELECT
   s.last_name,
   s.instrument,
   s.email,
-  s.is_active
+  cs.is_active
 FROM
   students.students s
   LEFT JOIN students.current_status cs ON cs.student_id = s.id
