@@ -112,6 +112,7 @@ SELECT
   s.last_name,
   s.instrument,
   s.email,
+  s.created_at,
   COALESCE(sh.is_active, TRUE) AS is_active
 FROM
   students.students s
@@ -131,7 +132,7 @@ FROM
 WHERE
   s.deleted_at IS NULL
 ORDER BY
-  COALESCE(sh.is_active, TRUE) DESC,
+  sh.is_active DESC,
   s.last_name ASC NULLS LAST,
   s.first_name ASC;
 
