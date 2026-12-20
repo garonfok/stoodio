@@ -137,7 +137,14 @@ FROM
 WHERE
   c.id = sqlc.arg (charge_id)::UUID
   AND c.reverses_charge_id IS NULL
-  AND NOT EXISTS (SELECT 1 FROM payments.charges r WHERE r.reverses_charge_id = c.id)
+  AND NOT EXISTS (
+    SELECT
+      1
+    FROM
+      payments.charges r
+    WHERE
+      r.reverses_charge_id = c.id
+  )
 RETURNING
   *;
 
@@ -197,7 +204,7 @@ RETURNING
 UPDATE payments.payments
 SET
   status = sqlc.arg (status)::payments.payment_status,
-  settled_at = sqlc.narg(settled_at)::TIMESTAMPTZ
+  settled_at = sqlc.narg (settled_at)::TIMESTAMPTZ
 WHERE
   id = sqlc.arg (id)
   AND status = sqlc.arg (expected_status)::payments.payment_status
@@ -284,16 +291,28 @@ WHERE
 ORDER BY
   created_at DESC;
 
--- name: GetAccountBalance :one
--- Retrieves the account balance associated with a student id
+-- name: GetLedgerTotals :one
+-- Retrieves the sum of a student's charges and payments by status
 SELECT
-  student_id,
-  billing_profile_id,
-  balance_due::NUMERIC(10, 2) AS balance_due
+  COALESCE(
+    (
+      SELECT
+        SUM(c.amount)
+      FROM
+        payments.charges c
+      WHERE
+        c.student_id = sqlc.arg (student_id)
+    ),
+    0
+  )::NUMERIC AS charged,
+  COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'pending'), 0)::NUMERIC AS pending,
+  COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'cleared'), 0)::NUMERIC AS cleared,
+  COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'bounced'), 0)::NUMERIC AS bounced,
+  COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'refunded'), 0)::NUMERIC AS refunded,
 FROM
-  payments.account_balances
+  payments.payments p
 WHERE
-  student_id = sqlc.arg (student_id);
+  p.student_id = sqlc.arg (student_id);
 
 -- name: ListAccountBalances :many
 -- Retrieves all account balances
