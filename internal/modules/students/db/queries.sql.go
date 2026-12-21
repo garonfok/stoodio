@@ -389,7 +389,7 @@ SELECT
   cs.is_active
 FROM
   students.students s
-  LEFT JOIN students.current_status cs ON cs.student_id = s.id
+  INNER JOIN students.current_status cs ON cs.student_id = s.id
 WHERE
   s.deleted_at IS NULL
 ORDER BY
@@ -405,7 +405,7 @@ type ListStudentsRow struct {
 	Instrument string    `json:"instrument"`
 	Email      *string   `json:"email"`
 	CreatedAt  time.Time `json:"created_at"`
-	IsActive   *bool     `json:"is_active"`
+	IsActive   bool      `json:"is_active"`
 }
 
 // Retrieves all students ordered by name, grouped by active status
