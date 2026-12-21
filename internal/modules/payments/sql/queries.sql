@@ -121,7 +121,7 @@ INSERT INTO
 SELECT
   c.student_id,
   c.amount * -1,
-  sqlc.arg (description)::TEXT,
+  sqlc.arg (description),
   'reversal',
   c.id::TEXT,
   c.id
@@ -268,7 +268,7 @@ FROM
   payments.charges
 WHERE
   source_type = sqlc.arg (source_type)::payments.charge_source
-  AND source_id = sqlc.arg (source_id)::TEXT;
+  AND source_id = sqlc.arg (source_id);
 
 -- name: ListChargesByStudent :many
 -- Retrieves all charges associated with a student id
@@ -277,7 +277,7 @@ SELECT
 FROM
   payments.charges
 WHERE
-  student_id = sqlc.arg (student_id)::UUID
+  student_id = sqlc.arg (student_id)
 ORDER BY
   created_at DESC,
   id DESC;
