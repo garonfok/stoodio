@@ -31,16 +31,16 @@ type Querier interface {
 	DeleteBillingProfile(ctx context.Context, id uuid.UUID) (int64, error)
 	// Removes a payment method and its details; clears it as the preferred method if needed
 	DeletePaymentMethod(ctx context.Context, id uuid.UUID) (int64, error)
-	// Retrieves the account balance associated with a student id
-	GetAccountBalance(ctx context.Context, studentID uuid.UUID) (GetAccountBalanceRow, error)
 	// Retrieves a billing profile associated with a student
 	GetBillingProfileByStudent(ctx context.Context, studentID uuid.UUID) (PaymentsBillingProfile, error)
 	// Retrieves a charge by its id
 	GetCharge(ctx context.Context, id uuid.UUID) (PaymentsCharge, error)
 	// Retrieves a charge by its source
 	GetChargeBySource(ctx context.Context, arg GetChargeBySourceParams) (PaymentsCharge, error)
+	// Retrieves the sum of a student's charges and payments by status
+	GetLedgerTotals(ctx context.Context, studentID uuid.UUID) (GetLedgerTotalsRow, error)
 	// Retrieves a payment by its id
-	GetPaymentById(ctx context.Context, id uuid.UUID) (PaymentsPayment, error)
+	GetPayment(ctx context.Context, id uuid.UUID) (PaymentsPayment, error)
 	// Retrieves all account balances
 	ListAccountBalances(ctx context.Context) ([]ListAccountBalancesRow, error)
 	// Retrieves all charges associated with a student id

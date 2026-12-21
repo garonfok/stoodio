@@ -7,6 +7,8 @@ package schedules
 import (
 	"context"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type Querier interface {
@@ -26,16 +28,26 @@ type Querier interface {
 	DeleteLesson(ctx context.Context, id int64) (int64, error)
 	// Removes a schedule from the database
 	DeleteSchedule(ctx context.Context, id int64) (int64, error)
-	// Retrieves the single most upcoming lesson
-	GetUpcomingLesson(ctx context.Context, after time.Time) (GetUpcomingLessonRow, error)
+	// Retrieves a recurring lesson schedule with the default location
+	GetSchedule(ctx context.Context, id int64) (GetScheduleRow, error)
+	// Retrieves the next scheduled lesson after a given time
+	GetUpcomingLesson(ctx context.Context, after time.Time) (SchedulesLessonDetail, error)
+	// Retrieves a student's next scheduled lesson after a given time
+	GetUpcomingLessonByStudent(ctx context.Context, arg GetUpcomingLessonByStudentParams) (SchedulesLessonDetail, error)
 	// Retrieves all lessons happening between two timestamps
-	ListLessonsBetween(ctx context.Context, arg ListLessonsBetweenParams) ([]ListLessonsBetweenRow, error)
-	// Updates a lesson occurence and returns the updated record
+	ListLessonsBetween(ctx context.Context, arg ListLessonsBetweenParams) ([]SchedulesLessonDetail, error)
+	// Retrieves a student's recurring lesson schedules with the default location
+	ListSchedulesByStudent(ctx context.Context, studentID uuid.UUID) ([]ListSchedulesByStudentRow, error)
+	// Updates a schedule's default address and returns the updated record
+	UpdateDefaultAddress(ctx context.Context, arg UpdateDefaultAddressParams) (SchedulesDefaultAddress, error)
+	// Updates a default online meeting link and returns the updated record
+	UpdateDefaultOnlineMeetingLink(ctx context.Context, arg UpdateDefaultOnlineMeetingLinkParams) (SchedulesDefaultOnlineLink, error)
+	// Updates a lesson occurrence and returns the updated record
 	UpdateLesson(ctx context.Context, arg UpdateLessonParams) (SchedulesLessonOccurrence, error)
 	// Updates a lesson's address and returns the updated record
 	UpdateLessonAddress(ctx context.Context, arg UpdateLessonAddressParams) (SchedulesLessonAddress, error)
 	// Updates an online meeting link and returns the updated record
-	UpdateOnlineMeetingLink(ctx context.Context, arg UpdateOnlineMeetingLinkParams) (SchedulesLessonOnlineLink, error)
+	UpdateLessonOnlineMeetingLink(ctx context.Context, arg UpdateLessonOnlineMeetingLinkParams) (SchedulesLessonOnlineLink, error)
 	// Updates a schedule and returns the updated record
 	UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) (SchedulesLessonSchedule, error)
 }

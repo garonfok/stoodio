@@ -53,13 +53,12 @@ INSERT INTO
   )
 VALUES
   (
-    $1::UUID,
-    $2::NUMERIC(10, 2),
-    $3::TEXT,
-    $4::payments.charge_source,
-    $5::TEXT
-  ) ON CONFLICT ON CONSTRAINT charges_source_unique
-DO NOTHING
+    $1,
+    $2,
+    $3,
+    $4,
+    $5
+  )
 RETURNING
   id, student_id, amount, description, source_type, source_id, reverses_charge_id, created_at
 `
@@ -120,13 +119,7 @@ VALUES
       $6::TIMESTAMPTZ,
       CURRENT_TIMESTAMP
     ),
-    CASE
-      WHEN COALESCE(
-        $4::payments.payment_status,
-        'pending'
-      ) IN ('cleared', 'refunded') THEN CURRENT_TIMESTAMP
-      ELSE NULL
-    END
+    $7
   )
 RETURNING
   id, student_id, amount, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
@@ -139,6 +132,7 @@ type CreatePaymentParams struct {
 	Status            *PaymentsPaymentStatus    `json:"status"`
 	ExternalReference *string                   `json:"external_reference"`
 	ReceivedAt        *time.Time                `json:"received_at"`
+	SettledAt         *time.Time                `json:"settled_at"`
 }
 
 // Inserts a new payment and returns the created record
@@ -150,6 +144,7 @@ func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (P
 		arg.Status,
 		arg.ExternalReference,
 		arg.ReceivedAt,
+		arg.SettledAt,
 	)
 	var i PaymentsPayment
 	err := row.Scan(
@@ -301,7 +296,7 @@ INSERT INTO
 SELECT
   c.student_id,
   c.amount * -1,
-  $1::TEXT,
+  $1,
   'reversal',
   c.id::TEXT,
   c.id
@@ -310,6 +305,14 @@ FROM
 WHERE
   c.id = $2::UUID
   AND c.reverses_charge_id IS NULL
+  AND NOT EXISTS (
+    SELECT
+      1
+    FROM
+      payments.charges r
+    WHERE
+      r.reverses_charge_id = c.id
+  )
 RETURNING
   id, student_id, amount, description, source_type, source_id, reverses_charge_id, created_at
 `
@@ -364,31 +367,6 @@ func (q *Queries) DeletePaymentMethod(ctx context.Context, id uuid.UUID) (int64,
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const getAccountBalance = `-- name: GetAccountBalance :one
-SELECT
-  student_id,
-  billing_profile_id,
-  balance_due::NUMERIC(10, 2) AS balance_due
-FROM
-  payments.account_balances
-WHERE
-  student_id = $1
-`
-
-type GetAccountBalanceRow struct {
-	StudentID        uuid.UUID       `json:"student_id"`
-	BillingProfileID *uuid.UUID      `json:"billing_profile_id"`
-	BalanceDue       decimal.Decimal `json:"balance_due"`
-}
-
-// Retrieves the account balance associated with a student id
-func (q *Queries) GetAccountBalance(ctx context.Context, studentID uuid.UUID) (GetAccountBalanceRow, error) {
-	row := q.db.QueryRow(ctx, getAccountBalance, studentID)
-	var i GetAccountBalanceRow
-	err := row.Scan(&i.StudentID, &i.BillingProfileID, &i.BalanceDue)
-	return i, err
 }
 
 const getBillingProfileByStudent = `-- name: GetBillingProfileByStudent :one
@@ -448,7 +426,7 @@ FROM
   payments.charges
 WHERE
   source_type = $1::payments.charge_source
-  AND source_id = $2::TEXT
+  AND source_id = $2
 `
 
 type GetChargeBySourceParams struct {
@@ -473,7 +451,76 @@ func (q *Queries) GetChargeBySource(ctx context.Context, arg GetChargeBySourcePa
 	return i, err
 }
 
-const getPaymentById = `-- name: GetPaymentById :one
+const getLedgerTotals = `-- name: GetLedgerTotals :one
+SELECT
+  COALESCE(
+    (
+      SELECT
+        SUM(c.amount)
+      FROM
+        payments.charges c
+      WHERE
+        c.student_id = $1
+    ),
+    0
+  )::NUMERIC AS charged,
+  COALESCE(
+    SUM(p.amount) FILTER (
+      WHERE
+        p.status = 'pending'
+    ),
+    0
+  )::NUMERIC AS pending,
+  COALESCE(
+    SUM(p.amount) FILTER (
+      WHERE
+        p.status = 'cleared'
+    ),
+    0
+  )::NUMERIC AS cleared,
+  COALESCE(
+    SUM(p.amount) FILTER (
+      WHERE
+        p.status = 'bounced'
+    ),
+    0
+  )::NUMERIC AS bounced,
+  COALESCE(
+    SUM(p.amount) FILTER (
+      WHERE
+        p.status = 'refunded'
+    ),
+    0
+  )::NUMERIC AS refunded
+FROM
+  payments.payments p
+WHERE
+  p.student_id = $1
+`
+
+type GetLedgerTotalsRow struct {
+	Charged  decimal.Decimal `json:"charged"`
+	Pending  decimal.Decimal `json:"pending"`
+	Cleared  decimal.Decimal `json:"cleared"`
+	Bounced  decimal.Decimal `json:"bounced"`
+	Refunded decimal.Decimal `json:"refunded"`
+}
+
+// Retrieves the sum of a student's charges and payments by status
+func (q *Queries) GetLedgerTotals(ctx context.Context, studentID uuid.UUID) (GetLedgerTotalsRow, error) {
+	row := q.db.QueryRow(ctx, getLedgerTotals, studentID)
+	var i GetLedgerTotalsRow
+	err := row.Scan(
+		&i.Charged,
+		&i.Pending,
+		&i.Cleared,
+		&i.Bounced,
+		&i.Refunded,
+	)
+	return i, err
+}
+
+const getPayment = `-- name: GetPayment :one
 SELECT
   id, student_id, amount, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
 FROM
@@ -483,8 +530,8 @@ WHERE
 `
 
 // Retrieves a payment by its id
-func (q *Queries) GetPaymentById(ctx context.Context, id uuid.UUID) (PaymentsPayment, error) {
-	row := q.db.QueryRow(ctx, getPaymentById, id)
+func (q *Queries) GetPayment(ctx context.Context, id uuid.UUID) (PaymentsPayment, error) {
+	row := q.db.QueryRow(ctx, getPayment, id)
 	var i PaymentsPayment
 	err := row.Scan(
 		&i.ID,
@@ -545,9 +592,10 @@ SELECT
 FROM
   payments.charges
 WHERE
-  student_id = $1::UUID
+  student_id = $1
 ORDER BY
-  created_at DESC
+  created_at DESC,
+  id DESC
 `
 
 // Retrieves all charges associated with a student id
@@ -586,11 +634,7 @@ SELECT
   m.billing_profile_id,
   m.method,
   m.created_at,
-  (
-    bp.preferred_payment_method_id IS NOT DISTINCT
-    FROM
-      m.id
-  )::BOOLEAN AS is_preferred,
+  COALESCE(bp.preferred_payment_method_id = m.id, FALSE) AS is_preferred,
   z.recipient_name AS zelle_recipient_name,
   z.phone_number AS zelle_phone_number,
   z.email AS zelle_email,
@@ -599,7 +643,7 @@ SELECT
   v.username AS venmo_username
 FROM
   payments.payment_methods m
-  LEFT JOIN payments.billing_profiles bp ON bp.id = m.billing_profile_id
+  INNER JOIN payments.billing_profiles bp ON bp.id = m.billing_profile_id
   LEFT JOIN payments.payment_method_zelle z ON z.payment_method_id = m.id
   LEFT JOIN payments.payment_method_paypal p ON p.payment_method_id = m.id
   LEFT JOIN payments.payment_method_venmo v ON v.payment_method_id = m.id
@@ -615,7 +659,7 @@ type ListPaymentMethodsByBillingProfileRow struct {
 	BillingProfileID   uuid.UUID                 `json:"billing_profile_id"`
 	Method             PaymentsTransactionMethod `json:"method"`
 	CreatedAt          time.Time                 `json:"created_at"`
-	IsPreferred        bool                      `json:"is_preferred"`
+	IsPreferred        interface{}               `json:"is_preferred"`
 	ZelleRecipientName *string                   `json:"zelle_recipient_name"`
 	ZellePhoneNumber   *string                   `json:"zelle_phone_number"`
 	ZelleEmail         *string                   `json:"zelle_email"`
@@ -665,7 +709,8 @@ FROM
 WHERE
   student_id = $1
 ORDER BY
-  received_at DESC
+  received_at DESC,
+  id DESC
 `
 
 // Retrieves all payments associated with a student id
@@ -816,24 +861,29 @@ const updatePaymentStatus = `-- name: UpdatePaymentStatus :one
 UPDATE payments.payments
 SET
   status = $1::payments.payment_status,
-  settled_at = CASE
-    WHEN $1::payments.payment_status IN ('cleared', 'refunded') THEN COALESCE(settled_at, CURRENT_TIMESTAMP)
-    ELSE NULL
-  END
+  settled_at = $2::TIMESTAMPTZ
 WHERE
-  id = $2
+  id = $3
+  AND status = $4::payments.payment_status
 RETURNING
   id, student_id, amount, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
 `
 
 type UpdatePaymentStatusParams struct {
-	Status PaymentsPaymentStatus `json:"status"`
-	ID     uuid.UUID             `json:"id"`
+	Status         PaymentsPaymentStatus `json:"status"`
+	SettledAt      *time.Time            `json:"settled_at"`
+	ID             uuid.UUID             `json:"id"`
+	ExpectedStatus PaymentsPaymentStatus `json:"expected_status"`
 }
 
 // Updates a payment status and returns the updated record
 func (q *Queries) UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStatusParams) (PaymentsPayment, error) {
-	row := q.db.QueryRow(ctx, updatePaymentStatus, arg.Status, arg.ID)
+	row := q.db.QueryRow(ctx, updatePaymentStatus,
+		arg.Status,
+		arg.SettledAt,
+		arg.ID,
+		arg.ExpectedStatus,
+	)
 	var i PaymentsPayment
 	err := row.Scan(
 		&i.ID,

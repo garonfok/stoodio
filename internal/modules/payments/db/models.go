@@ -373,6 +373,25 @@ type SchedulesLessonAddress struct {
 	PostalCode         *string `json:"postal_code"`
 }
 
+type SchedulesLessonDetail struct {
+	ID                int64                 `json:"id"`
+	ScheduleID        *int64                `json:"schedule_id"`
+	StudentID         uuid.UUID             `json:"student_id"`
+	ScheduledDate     time.Time             `json:"scheduled_date"`
+	Status            SchedulesLessonStatus `json:"status"`
+	Notes             *string               `json:"notes"`
+	LessonFormat      SchedulesLessonFormat `json:"lesson_format"`
+	CreatedAt         time.Time             `json:"created_at"`
+	UpdatedAt         time.Time             `json:"updated_at"`
+	OnlineLink        *string               `json:"online_link"`
+	AddressName       *string               `json:"address_name"`
+	AddressLine1      *string               `json:"address_line_1"`
+	AddressLine2      *string               `json:"address_line_2"`
+	AddressLocality   *string               `json:"address_locality"`
+	AddressAdminArea  *string               `json:"address_admin_area"`
+	AddressPostalCode *string               `json:"address_postal_code"`
+}
+
 type SchedulesLessonOccurrence struct {
 	ID            int64                 `json:"id"`
 	ScheduleID    *int64                `json:"schedule_id"`
@@ -398,6 +417,12 @@ type SchedulesLessonSchedule struct {
 	Timezone     string                `json:"timezone"`
 	DurationMins int32                 `json:"duration_mins"`
 	LessonFormat SchedulesLessonFormat `json:"lesson_format"`
+}
+
+type StudentsCurrentStatus struct {
+	StudentID uuid.UUID `json:"student_id"`
+	IsActive  bool      `json:"is_active"`
+	ChangedAt time.Time `json:"changed_at"`
 }
 
 type StudentsParent struct {

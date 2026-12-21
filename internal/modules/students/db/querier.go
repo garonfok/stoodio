@@ -24,16 +24,16 @@ type Querier interface {
 	// Unlinks a parent from a student, removing the parent if no other student references them
 	// Returns the number of links removed
 	DeleteStudentParent(ctx context.Context, arg DeleteStudentParentParams) (int64, error)
-	// For an undo / archive view; only soft-deleted students
-	GetDeletedStudents(ctx context.Context) ([]StudentsStudent, error)
-	// Retrieves parents for a specific student
-	GetParentsByStudentID(ctx context.Context, studentID uuid.UUID) ([]StudentsParent, error)
-	// Retrieves a single active student by ID
+	// Retrieves a single non-deleted student by ID
 	GetStudent(ctx context.Context, id uuid.UUID) (GetStudentRow, error)
 	// Retrieves the status of a student
 	GetStudentStatus(ctx context.Context, studentID uuid.UUID) (StudentsStudentStatusHistory, error)
+	// For an undo / archive view; only soft-deleted students
+	ListDeletedStudents(ctx context.Context) ([]StudentsStudent, error)
+	// Retrieves parents for a specific student
+	ListParentsByStudent(ctx context.Context, studentID uuid.UUID) ([]StudentsParent, error)
 	// Retrieves all students ordered by name, grouped by active status
-	GetStudents(ctx context.Context) ([]GetStudentsRow, error)
+	ListStudents(ctx context.Context) ([]ListStudentsRow, error)
 	// Reverses a soft delete; returns nothing if the student wasn't deleted
 	RestoreStudent(ctx context.Context, id uuid.UUID) (RestoreStudentRow, error)
 	// Updates a parent's information and returns the updated record

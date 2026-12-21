@@ -221,93 +221,6 @@ func (q *Queries) DeleteStudentParent(ctx context.Context, arg DeleteStudentPare
 	return count, err
 }
 
-const getDeletedStudents = `-- name: GetDeletedStudents :many
-SELECT
-  id,
-  first_name,
-  last_name,
-  instrument,
-  email,
-  created_at,
-  deleted_at
-FROM
-  students.students
-WHERE
-  deleted_at IS NOT NULL
-ORDER BY
-  deleted_at DESC
-`
-
-// For an undo / archive view; only soft-deleted students
-func (q *Queries) GetDeletedStudents(ctx context.Context) ([]StudentsStudent, error) {
-	rows, err := q.db.Query(ctx, getDeletedStudents)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []StudentsStudent{}
-	for rows.Next() {
-		var i StudentsStudent
-		if err := rows.Scan(
-			&i.ID,
-			&i.FirstName,
-			&i.LastName,
-			&i.Instrument,
-			&i.Email,
-			&i.CreatedAt,
-			&i.DeletedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const getParentsByStudentID = `-- name: GetParentsByStudentID :many
-SELECT
-  p.id,
-  p.first_name,
-  p.last_name,
-  p.email,
-  p.phone_number
-FROM
-  students.parents p
-  JOIN students.students_parents sp ON p.id = sp.parent_id
-WHERE
-  sp.student_id = $1
-`
-
-// Retrieves parents for a specific student
-func (q *Queries) GetParentsByStudentID(ctx context.Context, studentID uuid.UUID) ([]StudentsParent, error) {
-	rows, err := q.db.Query(ctx, getParentsByStudentID, studentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []StudentsParent{}
-	for rows.Next() {
-		var i StudentsParent
-		if err := rows.Scan(
-			&i.ID,
-			&i.FirstName,
-			&i.LastName,
-			&i.Email,
-			&i.PhoneNumber,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getStudent = `-- name: GetStudent :one
 SELECT
   s.id,
@@ -316,22 +229,10 @@ SELECT
   s.instrument,
   s.email,
   s.created_at,
-  COALESCE(sh.is_active, TRUE) AS is_active
+  cs.is_active
 FROM
   students.students s
-  LEFT JOIN LATERAL (
-    SELECT
-      is_active
-    FROM
-      students.student_status_history
-    WHERE
-      student_id = s.id
-    ORDER BY
-      created_at DESC,
-      id DESC
-    LIMIT
-      1
-  ) sh ON TRUE
+  INNER JOIN students.current_status cs ON cs.student_id = s.id
 WHERE
   s.id = $1
   AND s.deleted_at IS NULL
@@ -347,7 +248,7 @@ type GetStudentRow struct {
 	IsActive   bool      `json:"is_active"`
 }
 
-// Retrieves a single active student by ID
+// Retrieves a single non-deleted student by ID
 func (q *Queries) GetStudent(ctx context.Context, id uuid.UUID) (GetStudentRow, error) {
 	row := q.db.QueryRow(ctx, getStudent, id)
 	var i GetStudentRow
@@ -390,62 +291,140 @@ func (q *Queries) GetStudentStatus(ctx context.Context, studentID uuid.UUID) (St
 	return i, err
 }
 
-const getStudents = `-- name: GetStudents :many
+const listDeletedStudents = `-- name: ListDeletedStudents :many
 SELECT
-  s.id,
-  s.first_name,
-  s.last_name,
-  s.instrument,
-  s.email,
-  COALESCE(sh.is_active, TRUE) AS is_active
+  id,
+  first_name,
+  last_name,
+  instrument,
+  email,
+  created_at,
+  deleted_at
 FROM
-  students.students s
-  LEFT JOIN LATERAL (
-    SELECT
-      is_active
-    FROM
-      students.student_status_history
-    WHERE
-      student_id = s.id
-    ORDER BY
-      created_at DESC,
-      id DESC
-    LIMIT
-      1
-  ) sh ON TRUE
+  students.students
 WHERE
-  s.deleted_at IS NULL
+  deleted_at IS NOT NULL
 ORDER BY
-  COALESCE(sh.is_active, TRUE) DESC,
-  s.last_name ASC NULLS LAST,
-  s.first_name ASC
+  deleted_at DESC
 `
 
-type GetStudentsRow struct {
-	ID         uuid.UUID `json:"id"`
-	FirstName  string    `json:"first_name"`
-	LastName   *string   `json:"last_name"`
-	Instrument string    `json:"instrument"`
-	Email      *string   `json:"email"`
-	IsActive   bool      `json:"is_active"`
-}
-
-// Retrieves all students ordered by name, grouped by active status
-func (q *Queries) GetStudents(ctx context.Context) ([]GetStudentsRow, error) {
-	rows, err := q.db.Query(ctx, getStudents)
+// For an undo / archive view; only soft-deleted students
+func (q *Queries) ListDeletedStudents(ctx context.Context) ([]StudentsStudent, error) {
+	rows, err := q.db.Query(ctx, listDeletedStudents)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []GetStudentsRow{}
+	items := []StudentsStudent{}
 	for rows.Next() {
-		var i GetStudentsRow
+		var i StudentsStudent
 		if err := rows.Scan(
 			&i.ID,
 			&i.FirstName,
 			&i.LastName,
 			&i.Instrument,
 			&i.Email,
+			&i.CreatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listParentsByStudent = `-- name: ListParentsByStudent :many
+SELECT
+  p.id,
+  p.first_name,
+  p.last_name,
+  p.email,
+  p.phone_number
+FROM
+  students.parents p
+  JOIN students.students_parents sp ON p.id = sp.parent_id
+WHERE
+  sp.student_id = $1
+`
+
+// Retrieves parents for a specific student
+func (q *Queries) ListParentsByStudent(ctx context.Context, studentID uuid.UUID) ([]StudentsParent, error) {
+	rows, err := q.db.Query(ctx, listParentsByStudent, studentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StudentsParent{}
+	for rows.Next() {
+		var i StudentsParent
+		if err := rows.Scan(
+			&i.ID,
+			&i.FirstName,
+			&i.LastName,
+			&i.Email,
+			&i.PhoneNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudents = `-- name: ListStudents :many
+SELECT
+  s.id,
+  s.first_name,
+  s.last_name,
+  s.instrument,
+  s.email,
+  s.created_at,
+  cs.is_active
+FROM
+  students.students s
+  LEFT JOIN students.current_status cs ON cs.student_id = s.id
+WHERE
+  s.deleted_at IS NULL
+ORDER BY
+  is_active DESC,
+  s.last_name ASC NULLS LAST,
+  s.first_name ASC
+`
+
+type ListStudentsRow struct {
+	ID         uuid.UUID `json:"id"`
+	FirstName  string    `json:"first_name"`
+	LastName   *string   `json:"last_name"`
+	Instrument string    `json:"instrument"`
+	Email      *string   `json:"email"`
+	CreatedAt  time.Time `json:"created_at"`
+	IsActive   *bool     `json:"is_active"`
+}
+
+// Retrieves all students ordered by name, grouped by active status
+func (q *Queries) ListStudents(ctx context.Context) ([]ListStudentsRow, error) {
+	rows, err := q.db.Query(ctx, listStudents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudentsRow{}
+	for rows.Next() {
+		var i ListStudentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FirstName,
+			&i.LastName,
+			&i.Instrument,
+			&i.Email,
+			&i.CreatedAt,
 			&i.IsActive,
 		); err != nil {
 			return nil, err
