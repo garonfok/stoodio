@@ -78,7 +78,7 @@ ORDER BY
 LIMIT
   1;
 
--- name: ListParentsByStudents :many
+-- name: ListParentsByStudent :many
 -- Retrieves parents for a specific student
 SELECT
   p.id,
