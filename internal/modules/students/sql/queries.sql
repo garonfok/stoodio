@@ -100,6 +100,7 @@ SELECT
   s.last_name,
   s.instrument,
   s.email,
+  s.created_at,
   cs.is_active
 FROM
   students.students s
