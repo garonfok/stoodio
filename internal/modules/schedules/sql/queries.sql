@@ -16,7 +16,7 @@ VALUES
     sqlc.arg (start_time),
     sqlc.arg (timezone),
     COALESCE(
-      sqlc.narg (duration),
+      sqlc.narg (duration_mins),
       60
     ),
     sqlc.arg (lesson_format)
@@ -203,7 +203,7 @@ ORDER BY
 UPDATE schedules.lesson_schedules
 SET
   day_of_week = CASE
-    WHEN sqlc.arg (update_dow)::BOOLEAN THEN sqlc.arg (day_of_week)::schedules.day_of_week
+    WHEN sqlc.arg (update_day_of_week)::BOOLEAN THEN sqlc.arg (day_of_week)::schedules.day_of_week
     ELSE day_of_week
   END,
   start_time = CASE

@@ -112,7 +112,7 @@ ORDER BY
   s.last_name ASC NULLS LAST,
   s.first_name ASC;
 
--- name: GetDeletedStudents :many
+-- name: ListDeletedStudents :many
 -- For an undo / archive view; only soft-deleted students
 SELECT
   id,
