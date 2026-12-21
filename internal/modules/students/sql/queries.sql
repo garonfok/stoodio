@@ -104,7 +104,7 @@ SELECT
   cs.is_active
 FROM
   students.students s
-  LEFT JOIN students.current_status cs ON cs.student_id = s.id
+  INNER JOIN students.current_status cs ON cs.student_id = s.id
 WHERE
   s.deleted_at IS NULL
 ORDER BY
