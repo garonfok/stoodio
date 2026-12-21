@@ -41,10 +41,10 @@ type Querier interface {
 	GetLedgerTotals(ctx context.Context, studentID uuid.UUID) (GetLedgerTotalsRow, error)
 	// Retrieves a payment by its id
 	GetPayment(ctx context.Context, id uuid.UUID) (PaymentsPayment, error)
-	// Retrieves all account balances
-	ListAccountBalances(ctx context.Context) ([]ListAccountBalancesRow, error)
 	// Retrieves all charges associated with a student id
 	ListChargesByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsCharge, error)
+	// Sums each student's charges, and their payments by status
+	ListLedgerTotals(ctx context.Context) ([]ListLedgerTotalsRow, error)
 	// Retrieves a billing profile's payment methods with their details
 	ListPaymentMethodsByBillingProfile(ctx context.Context, billingProfileID uuid.UUID) ([]ListPaymentMethodsByBillingProfileRow, error)
 	// Retrieves all payments associated with a student id

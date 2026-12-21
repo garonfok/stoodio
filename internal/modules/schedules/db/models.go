@@ -282,12 +282,6 @@ func (ns NullSchedulesLessonStatus) Value() (driver.Value, error) {
 	return string(ns.SchedulesLessonStatus), nil
 }
 
-type PaymentsAccountBalance struct {
-	StudentID        uuid.UUID   `json:"student_id"`
-	BillingProfileID pgtype.UUID `json:"billing_profile_id"`
-	BalanceDue       interface{} `json:"balance_due"`
-}
-
 type PaymentsBillingProfile struct {
 	ID                       uuid.UUID       `json:"id"`
 	StudentID                uuid.UUID       `json:"student_id"`

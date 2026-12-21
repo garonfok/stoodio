@@ -548,44 +548,6 @@ func (q *Queries) GetPayment(ctx context.Context, id uuid.UUID) (PaymentsPayment
 	return i, err
 }
 
-const listAccountBalances = `-- name: ListAccountBalances :many
-SELECT
-  student_id,
-  billing_profile_id,
-  balance_due::NUMERIC(10, 2) AS balance_due
-FROM
-  payments.account_balances
-ORDER BY
-  balance_due DESC
-`
-
-type ListAccountBalancesRow struct {
-	StudentID        uuid.UUID       `json:"student_id"`
-	BillingProfileID *uuid.UUID      `json:"billing_profile_id"`
-	BalanceDue       decimal.Decimal `json:"balance_due"`
-}
-
-// Retrieves all account balances
-func (q *Queries) ListAccountBalances(ctx context.Context) ([]ListAccountBalancesRow, error) {
-	rows, err := q.db.Query(ctx, listAccountBalances)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListAccountBalancesRow{}
-	for rows.Next() {
-		var i ListAccountBalancesRow
-		if err := rows.Scan(&i.StudentID, &i.BillingProfileID, &i.BalanceDue); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listChargesByStudent = `-- name: ListChargesByStudent :many
 SELECT
   id, student_id, amount, description, source_type, source_id, reverses_charge_id, created_at
@@ -617,6 +579,113 @@ func (q *Queries) ListChargesByStudent(ctx context.Context, studentID uuid.UUID)
 			&i.SourceID,
 			&i.ReversesChargeID,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLedgerTotals = `-- name: ListLedgerTotals :many
+WITH
+  charge_totals AS (
+    SELECT
+      student_id,
+      SUM(amount) AS charged
+    FROM
+      payments.charges
+    GROUP BY
+      student_id
+  ),
+  payment_totals AS (
+    SELECT
+      student_id,
+      SUM(amount) FILTER (
+        WHERE
+          status = 'pending'
+      ) AS pending,
+      SUM(amount) FILTER (
+        WHERE
+          status = 'cleared'
+      ) AS cleared,
+      SUM(amount) FILTER (
+        WHERE
+          status = 'bounced'
+      ) AS bounced,
+      SUM(amount) FILTER (
+        WHERE
+          status = 'refunded'
+      ) AS refunded
+    FROM
+      payments.payments
+    GROUP BY
+      student_id
+  ),
+  student_ids AS (
+    SELECT
+      student_id
+    FROM
+      payments.billing_profiles
+    UNION
+    SELECT
+      student_id
+    FROM
+      charge_totals
+    UNION
+    SELECT
+      student_id
+    FROM
+      payment_totals
+  )
+SELECT
+  s.student_id,
+  bp.id AS billing_profile_id,
+  COALESCE(c.charged, 0)::NUMERIC AS charged,
+  COALESCE(p.pending, 0)::NUMERIC AS pending,
+  COALESCE(p.cleared, 0)::NUMERIC AS cleared,
+  COALESCE(p.bounced, 0)::NUMERIC AS bounced,
+  COALESCE(p.refunded, 0)::NUMERIC AS refunded
+FROM
+  student_ids s
+  LEFT JOIN payments.billing_profiles bp ON bp.student_id = s.student_id
+  LEFT JOIN charge_totals c ON c.student_id = s.student_id
+  LEFT JOIN payment_totals p ON p.student_id = s.student_id
+ORDER BY
+  s.student_id
+`
+
+type ListLedgerTotalsRow struct {
+	StudentID        uuid.UUID       `json:"student_id"`
+	BillingProfileID *uuid.UUID      `json:"billing_profile_id"`
+	Charged          decimal.Decimal `json:"charged"`
+	Pending          decimal.Decimal `json:"pending"`
+	Cleared          decimal.Decimal `json:"cleared"`
+	Bounced          decimal.Decimal `json:"bounced"`
+	Refunded         decimal.Decimal `json:"refunded"`
+}
+
+// Sums each student's charges, and their payments by status
+func (q *Queries) ListLedgerTotals(ctx context.Context) ([]ListLedgerTotalsRow, error) {
+	rows, err := q.db.Query(ctx, listLedgerTotals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLedgerTotalsRow{}
+	for rows.Next() {
+		var i ListLedgerTotalsRow
+		if err := rows.Scan(
+			&i.StudentID,
+			&i.BillingProfileID,
+			&i.Charged,
+			&i.Pending,
+			&i.Cleared,
+			&i.Bounced,
+			&i.Refunded,
 		); err != nil {
 			return nil, err
 		}
