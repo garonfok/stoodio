@@ -329,16 +329,73 @@ FROM
 WHERE
   p.student_id = sqlc.arg (student_id);
 
--- name: ListAccountBalances :many
--- Retrieves all account balances
+-- name: ListLedgerTotals :many
+-- Sums each student's charges, and their payments by status
+WITH
+  charge_totals AS (
+    SELECT
+      student_id,
+      SUM(amount) AS charged
+    FROM
+      payments.charges
+    GROUP BY
+      student_id
+  ),
+  payment_totals AS (
+    SELECT
+      student_id,
+      SUM(amount) FILTER (
+        WHERE
+          status = 'pending'
+      ) AS pending,
+      SUM(amount) FILTER (
+        WHERE
+          status = 'cleared'
+      ) AS cleared,
+      SUM(amount) FILTER (
+        WHERE
+          status = 'bounced'
+      ) AS bounced,
+      SUM(amount) FILTER (
+        WHERE
+          status = 'refunded'
+      ) AS refunded
+    FROM
+      payments.payments
+    GROUP BY
+      student_id
+  ),
+  student_ids AS (
+    SELECT
+      student_id
+    FROM
+      payments.billing_profiles
+    UNION
+    SELECT
+      student_id
+    FROM
+      charge_totals
+    UNION
+    SELECT
+      student_id
+    FROM
+      payment_totals
+  )
 SELECT
-  student_id,
-  billing_profile_id,
-  balance_due::NUMERIC(10, 2) AS balance_due
+  s.student_id,
+  bp.id AS billing_profile_id,
+  COALESCE(c.charged, 0)::NUMERIC AS charged,
+  COALESCE(p.pending, 0)::NUMERIC AS pending,
+  COALESCE(p.cleared, 0)::NUMERIC AS cleared,
+  COALESCE(p.bounced, 0)::NUMERIC AS bounced,
+  COALESCE(p.refunded, 0)::NUMERIC AS refunded
 FROM
-  payments.account_balances
+  student_ids s
+  LEFT JOIN payments.billing_profiles bp ON bp.student_id = s.student_id
+  LEFT JOIN charge_totals c ON c.student_id = s.student_id
+  LEFT JOIN payment_totals p ON p.student_id = s.student_id
 ORDER BY
-  balance_due DESC;
+  s.student_id;
 
 -- name: DeleteBillingProfile :execrows
 -- Removes a billing profile from the database
