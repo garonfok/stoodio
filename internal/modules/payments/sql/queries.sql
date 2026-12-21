@@ -81,13 +81,7 @@ VALUES
       sqlc.narg (received_at)::TIMESTAMPTZ,
       CURRENT_TIMESTAMP
     ),
-    CASE
-      WHEN COALESCE(
-        sqlc.narg (status)::payments.payment_status,
-        'pending'
-      ) IN ('cleared', 'refunded') THEN CURRENT_TIMESTAMP
-      ELSE NULL
-    END
+    sqlc.arg(settled_at)
   )
 RETURNING
   *;
