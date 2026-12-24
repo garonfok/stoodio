@@ -1,4 +1,4 @@
-package students
+package schedules
 
 import (
 	"net/http"
