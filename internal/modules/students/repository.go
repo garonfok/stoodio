@@ -44,205 +44,116 @@ func (r *repository) q(ctx context.Context) students.Querier {
 func (r *repository) GetDeletedStudents(ctx context.Context) ([]Student, error) {
 	records, err := r.q(ctx).ListDeletedStudents(ctx)
 	if err != nil {
-		return []Student{}, fmt.Errorf("failed to get students: %w", err)
+		return nil, fmt.Errorf("failed to get deleted students: %w", err)
 	}
 
-	var s []Student
-
+	result := make([]Student, 0, len(records))
 	for _, record := range records {
-		student := Student{
+		result = append(result, Student{
 			Id:         record.ID,
 			FirstName:  record.FirstName,
 			LastName:   record.LastName,
 			Instrument: record.Instrument,
 			Email:      record.Email,
-		}
-		s = append(s, student)
+			CreatedAt:  record.CreatedAt,
+		})
 	}
-
-	return s, nil
+	return result, nil
 }
 
 func (r *repository) RestoreStudent(ctx context.Context, id uuid.UUID) (Student, error) {
 	record, err := r.q(ctx).RestoreStudent(ctx, id)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Student{}, ErrStudentNotFound
-		}
-		return Student{}, fmt.Errorf("failed to restore student: %w", err)
+		return Student{}, mapNotFound(err, ErrStudentNotFound, "failed to restore student")
 	}
-	student := Student{
-		Id:         record.ID,
-		FirstName:  record.FirstName,
-		LastName:   record.LastName,
-		Instrument: record.Instrument,
-		Email:      record.Email,
-		CreatedAt:  record.CreatedAt,
-	}
-	return student, nil
+	return toStudent(students.CreateStudentRow(record)), nil
 }
 
 func (r *repository) CreateStudent(ctx context.Context, input CreateStudentInput) (Student, error) {
-	params := students.CreateStudentParams{
+	record, err := r.q(ctx).CreateStudent(ctx, students.CreateStudentParams{
 		FirstName:  input.FirstName,
 		LastName:   input.LastName,
 		Instrument: input.Instrument,
 		Email:      input.Email,
-	}
-
-	record, err := r.q(ctx).CreateStudent(ctx, params)
+	})
 	if err != nil {
 		return Student{}, fmt.Errorf("failed to create student: %w", err)
 	}
-
-	student := Student{
-		Id:         record.ID,
-		FirstName:  record.FirstName,
-		LastName:   record.LastName,
-		Instrument: record.Instrument,
-		Email:      record.Email,
-		CreatedAt:  record.CreatedAt,
-	}
-
-	return student, nil
+	return toStudent(record), nil
 }
 
 func (r *repository) CreateParent(ctx context.Context, input CreateParentInput) (Parent, error) {
-	params := students.CreateParentParams{
+	record, err := r.q(ctx).CreateParent(ctx, students.CreateParentParams{
 		FirstName:   input.FirstName,
 		LastName:    input.LastName,
 		Email:       input.Email,
 		PhoneNumber: input.PhoneNumber,
-	}
-
-	record, err := r.q(ctx).CreateParent(ctx, params)
+	})
 	if err != nil {
 		return Parent{}, fmt.Errorf("failed to create parent: %w", err)
 	}
-
-	parent := Parent{
-		Id:          record.ID,
-		FirstName:   record.FirstName,
-		LastName:    record.LastName,
-		Email:       record.Email,
-		PhoneNumber: record.PhoneNumber,
-	}
-
-	return parent, nil
+	return toParent(record), nil
 }
 
 func (r *repository) CreateStudentParent(ctx context.Context, studentId uuid.UUID, parentId uuid.UUID) error {
 	params := students.CreateStudentParentParams{StudentID: studentId, ParentID: parentId}
-
-	err := r.q(ctx).CreateStudentParent(ctx, params)
-	if err != nil {
+	if err := r.q(ctx).CreateStudentParent(ctx, params); err != nil {
 		return fmt.Errorf("failed to create student parent: %w", err)
 	}
-
 	return nil
 }
 
 func (r *repository) CreateStudentStatus(ctx context.Context, input CreateStudentStatusInput) (StudentStatus, error) {
-	params := students.CreateStudentStatusParams{
+	record, err := r.q(ctx).CreateStudentStatus(ctx, students.CreateStudentStatusParams{
 		StudentID: input.StudentID,
 		IsActive:  input.IsActive,
-	}
-
-	record, err := r.q(ctx).CreateStudentStatus(ctx, params)
+	})
 	if err != nil {
 		return StudentStatus{}, fmt.Errorf("failed to create student status: %w", err)
 	}
-
-	studentStatus := StudentStatus{
-		ID:        record.ID,
-		StudentID: record.StudentID,
-		IsActive:  record.IsActive,
-		CreatedAt: record.CreatedAt,
-	}
-
-	return studentStatus, nil
+	return toStudentStatus(record), nil
 }
 
 func (r *repository) GetStudents(ctx context.Context) ([]Student, error) {
 	records, err := r.q(ctx).ListStudents(ctx)
 	if err != nil {
-		return []Student{}, fmt.Errorf("failed to get students: %w", err)
+		return nil, fmt.Errorf("failed to get students: %w", err)
 	}
 
-	var s []Student
-
+	result := make([]Student, 0, len(records))
 	for _, record := range records {
-		student := Student{
-			Id:         record.ID,
-			FirstName:  record.FirstName,
-			LastName:   record.LastName,
-			Instrument: record.Instrument,
-			Email:      record.Email,
-			IsActive:   record.IsActive,
-		}
-		s = append(s, student)
+		result = append(result, toStudentWithStatus(students.GetStudentRow(record)))
 	}
-
-	return s, nil
+	return result, nil
 }
 
 func (r *repository) GetStudent(ctx context.Context, id uuid.UUID) (Student, error) {
 	record, err := r.q(ctx).GetStudent(ctx, id)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Student{}, ErrStudentNotFound
-		}
-		return Student{}, fmt.Errorf("failed to get student: %w", err)
+		return Student{}, mapNotFound(err, ErrStudentNotFound, "failed to get student")
 	}
-
-	student := Student{
-		Id:         record.ID,
-		FirstName:  record.FirstName,
-		LastName:   record.LastName,
-		Instrument: record.Instrument,
-		Email:      record.Email,
-		CreatedAt:  record.CreatedAt,
-		IsActive:   record.IsActive,
-	}
-
-	return student, nil
+	return toStudentWithStatus(record), nil
 }
 
 func (r *repository) GetStudentStatus(ctx context.Context, id uuid.UUID) (StudentStatus, error) {
 	record, err := r.q(ctx).GetStudentStatus(ctx, id)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return StudentStatus{}, ErrStudentNotFound
-		}
-		return StudentStatus{}, fmt.Errorf("failed to get student status: %w", err)
+		return StudentStatus{}, mapNotFound(err, ErrStudentNotFound, "failed to get student status")
 	}
-	studentStatus := StudentStatus{
-		ID:        record.ID,
-		IsActive:  record.IsActive,
-		CreatedAt: record.CreatedAt,
-		StudentID: record.StudentID,
-	}
-	return studentStatus, nil
+	return toStudentStatus(record), nil
 }
 
 func (r *repository) GetParentsByStudentId(ctx context.Context, studentId uuid.UUID) ([]Parent, error) {
-	record, err := r.q(ctx).ListParentsByStudent(ctx, studentId)
+	records, err := r.q(ctx).ListParentsByStudent(ctx, studentId)
 	if err != nil {
-		return []Parent{}, fmt.Errorf("failed to get student parents: %w", err)
+		return nil, fmt.Errorf("failed to get student parents: %w", err)
 	}
 
-	parents := make([]Parent, 0, len(record))
-	for _, record := range record {
-		parents = append(parents, Parent{
-			Id:          record.ID,
-			FirstName:   record.FirstName,
-			LastName:    record.LastName,
-			Email:       record.Email,
-			PhoneNumber: record.PhoneNumber,
-		})
+	result := make([]Parent, 0, len(records))
+	for _, record := range records {
+		result = append(result, toParent(record))
 	}
-
-	return parents, nil
+	return result, nil
 }
 
 func (r *repository) UpdateStudent(ctx context.Context, input UpdateStudentInput) (Student, error) {
@@ -258,22 +169,11 @@ func (r *repository) UpdateStudent(ctx context.Context, input UpdateStudentInput
 		Email:            input.Email.Value,
 	}
 
-	studentRecord, err := r.q(ctx).UpdateStudent(ctx, params)
+	record, err := r.q(ctx).UpdateStudent(ctx, params)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Student{}, ErrStudentNotFound
-		}
-		return Student{}, fmt.Errorf("failed to patch student: %w", err)
+		return Student{}, mapNotFound(err, ErrStudentNotFound, "failed to update student")
 	}
-	student := Student{
-		Id:         studentRecord.ID,
-		FirstName:  studentRecord.FirstName,
-		LastName:   studentRecord.LastName,
-		Instrument: studentRecord.Instrument,
-		Email:      studentRecord.Email,
-		CreatedAt:  studentRecord.CreatedAt,
-	}
-	return student, nil
+	return toStudent(students.CreateStudentRow(record)), nil
 }
 
 func (r *repository) UpdateParent(ctx context.Context, input UpdateParentInput) (Parent, error) {
@@ -289,45 +189,26 @@ func (r *repository) UpdateParent(ctx context.Context, input UpdateParentInput) 
 		PhoneNumber:       input.PhoneNumber.Value,
 	}
 
-	parentRecord, err := r.q(ctx).UpdateParent(ctx, params)
+	record, err := r.q(ctx).UpdateParent(ctx, params)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Parent{}, ErrParentNotFound
-		}
-		return Parent{}, fmt.Errorf("failed to patch parent: %w", err)
+		return Parent{}, mapNotFound(err, ErrParentNotFound, "failed to update parent")
 	}
-	student := Parent{
-		Id:          parentRecord.ID,
-		FirstName:   parentRecord.FirstName,
-		LastName:    parentRecord.LastName,
-		Email:       parentRecord.Email,
-		PhoneNumber: parentRecord.PhoneNumber,
-	}
-	return student, nil
+	return toParent(record), nil
 }
 
 func (r *repository) DeleteStudent(ctx context.Context, id uuid.UUID) (DeletedStudent, error) {
 	record, err := r.q(ctx).DeleteStudent(ctx, id)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return DeletedStudent{}, ErrStudentNotFound
-		}
-		return DeletedStudent{}, fmt.Errorf("failed to delete student: %w", err)
+		return DeletedStudent{}, mapNotFound(err, ErrStudentNotFound, "failed to delete student")
 	}
-	deletedStudent := DeletedStudent{
-		Id:        record.ID,
-		DeletedAt: *record.DeletedAt,
-	}
-	return deletedStudent, nil
+	return DeletedStudent{Id: record.ID, DeletedAt: *record.DeletedAt}, nil
 }
 
 func (r *repository) DeleteStudentParent(ctx context.Context, input DeleteParentInput) error {
-	params := students.DeleteStudentParentParams{
+	rows, err := r.q(ctx).DeleteStudentParent(ctx, students.DeleteStudentParentParams{
 		StudentID: input.StudentId,
 		ParentID:  input.ParentId,
-	}
-
-	rows, err := r.q(ctx).DeleteStudentParent(ctx, params)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to delete student parent link: %w", err)
 	}
@@ -335,6 +216,59 @@ func (r *repository) DeleteStudentParent(ctx context.Context, input DeleteParent
 		return ErrParentNotFound
 	}
 	return nil
+}
+
+// toStudent maps rows without a status. The generated create, update and
+// restore rows have the same fields, so they convert to CreateStudentRow
+func toStudent(record students.CreateStudentRow) Student {
+	return Student{
+		Id:         record.ID,
+		FirstName:  record.FirstName,
+		LastName:   record.LastName,
+		Instrument: record.Instrument,
+		Email:      record.Email,
+		CreatedAt:  record.CreatedAt,
+	}
+}
+
+func toStudentWithStatus(record students.GetStudentRow) Student {
+	return Student{
+		Id:         record.ID,
+		FirstName:  record.FirstName,
+		LastName:   record.LastName,
+		Instrument: record.Instrument,
+		Email:      record.Email,
+		CreatedAt:  record.CreatedAt,
+		IsActive:   record.IsActive,
+	}
+}
+
+func toStudentStatus(record students.StudentsStudentStatusHistory) StudentStatus {
+	return StudentStatus{
+		ID:        record.ID,
+		StudentID: record.StudentID,
+		IsActive:  record.IsActive,
+		CreatedAt: record.CreatedAt,
+	}
+}
+
+func toParent(record students.StudentsParent) Parent {
+	return Parent{
+		Id:          record.ID,
+		FirstName:   record.FirstName,
+		LastName:    record.LastName,
+		Email:       record.Email,
+		PhoneNumber: record.PhoneNumber,
+	}
+}
+
+// mapNotFound returns notFound if the query found no row, and otherwise wraps
+// err with msg
+func mapNotFound(err error, notFound error, msg string) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return notFound
+	}
+	return fmt.Errorf("%s: %w", msg, err)
 }
 
 func NewRepository(pool *pgxpool.Pool) Repository {
