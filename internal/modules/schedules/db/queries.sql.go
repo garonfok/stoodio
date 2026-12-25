@@ -93,6 +93,62 @@ func (q *Queries) CreateDefaultOnlineMeetingLink(ctx context.Context, arg Create
 	return i, err
 }
 
+const createGeneratedLesson = `-- name: CreateGeneratedLesson :one
+INSERT INTO
+  schedules.lesson_occurrences (
+    schedule_id,
+    student_id,
+    scheduled_date,
+    occurrence_date,
+    lesson_format
+  )
+VALUES
+  (
+    $1::BIGINT,
+    $2,
+    $3,
+    $4::DATE,
+    $5
+  ) ON CONFLICT (schedule_id, occurrence_date)
+DO NOTHING
+RETURNING
+  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date
+`
+
+type CreateGeneratedLessonParams struct {
+	ScheduleID     int64                 `json:"schedule_id"`
+	StudentID      uuid.UUID             `json:"student_id"`
+	ScheduledDate  time.Time             `json:"scheduled_date"`
+	OccurrenceDate time.Time             `json:"occurrence_date"`
+	LessonFormat   SchedulesLessonFormat `json:"lesson_format"`
+}
+
+// Inserts a lesson generated from a schedule and returns the created record.
+// Returns no rows if the schedule already has a lesson for that date
+func (q *Queries) CreateGeneratedLesson(ctx context.Context, arg CreateGeneratedLessonParams) (SchedulesLessonOccurrence, error) {
+	row := q.db.QueryRow(ctx, createGeneratedLesson,
+		arg.ScheduleID,
+		arg.StudentID,
+		arg.ScheduledDate,
+		arg.OccurrenceDate,
+		arg.LessonFormat,
+	)
+	var i SchedulesLessonOccurrence
+	err := row.Scan(
+		&i.ID,
+		&i.ScheduleID,
+		&i.StudentID,
+		&i.ScheduledDate,
+		&i.Status,
+		&i.Notes,
+		&i.LessonFormat,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OccurrenceDate,
+	)
+	return i, err
+}
+
 const createLesson = `-- name: CreateLesson :one
 INSERT INTO
   schedules.lesson_occurrences (
@@ -116,7 +172,7 @@ VALUES
     $6
   )
 RETURNING
-  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at
+  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date
 `
 
 type CreateLessonParams struct {
@@ -149,6 +205,7 @@ func (q *Queries) CreateLesson(ctx context.Context, arg CreateLessonParams) (Sch
 		&i.LessonFormat,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OccurrenceDate,
 	)
 	return i, err
 }
@@ -250,10 +307,7 @@ VALUES
     $2,
     $3,
     $4,
-    COALESCE(
-      $5,
-      60
-    ),
+    COALESCE($5, 60),
     $6
   )
 RETURNING
@@ -320,6 +374,70 @@ func (q *Queries) DeleteSchedule(ctx context.Context, id int64) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const getLesson = `-- name: GetLesson :one
+SELECT
+  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
+FROM
+  schedules.lesson_details
+WHERE
+  id = $1
+`
+
+// Retrieves a lesson by its id with its online link and address
+func (q *Queries) GetLesson(ctx context.Context, id int64) (SchedulesLessonDetail, error) {
+	row := q.db.QueryRow(ctx, getLesson, id)
+	var i SchedulesLessonDetail
+	err := row.Scan(
+		&i.ID,
+		&i.ScheduleID,
+		&i.StudentID,
+		&i.ScheduledDate,
+		&i.Status,
+		&i.Notes,
+		&i.LessonFormat,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OnlineLink,
+		&i.AddressName,
+		&i.AddressLine1,
+		&i.AddressLine2,
+		&i.AddressLocality,
+		&i.AddressAdminArea,
+		&i.AddressPostalCode,
+	)
+	return i, err
+}
+
+const getLessonForUpdate = `-- name: GetLessonForUpdate :one
+SELECT
+  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date
+FROM
+  schedules.lesson_occurrences
+WHERE
+  id = $1 FOR
+UPDATE
+`
+
+// Retrieves a lesson and locks it until the transaction ends, so its status
+// can't change between the service checking it and updating it
+func (q *Queries) GetLessonForUpdate(ctx context.Context, id int64) (SchedulesLessonOccurrence, error) {
+	row := q.db.QueryRow(ctx, getLessonForUpdate, id)
+	var i SchedulesLessonOccurrence
+	err := row.Scan(
+		&i.ID,
+		&i.ScheduleID,
+		&i.StudentID,
+		&i.ScheduledDate,
+		&i.Status,
+		&i.Notes,
+		&i.LessonFormat,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OccurrenceDate,
+	)
+	return i, err
 }
 
 const getSchedule = `-- name: GetSchedule :one
@@ -395,8 +513,8 @@ LIMIT
 `
 
 // Retrieves the next scheduled lesson after a given time
-func (q *Queries) GetUpcomingLesson(ctx context.Context, after time.Time) (SchedulesLessonDetail, error) {
-	row := q.db.QueryRow(ctx, getUpcomingLesson, after)
+func (q *Queries) GetUpcomingLesson(ctx context.Context, startsAfter time.Time) (SchedulesLessonDetail, error) {
+	row := q.db.QueryRow(ctx, getUpcomingLesson, startsAfter)
 	var i SchedulesLessonDetail
 	err := row.Scan(
 		&i.ID,
@@ -435,13 +553,13 @@ LIMIT
 `
 
 type GetUpcomingLessonByStudentParams struct {
-	After     time.Time `json:"after"`
-	StudentID uuid.UUID `json:"student_id"`
+	StartsAfter time.Time `json:"starts_after"`
+	StudentID   uuid.UUID `json:"student_id"`
 }
 
 // Retrieves a student's next scheduled lesson after a given time
 func (q *Queries) GetUpcomingLessonByStudent(ctx context.Context, arg GetUpcomingLessonByStudentParams) (SchedulesLessonDetail, error) {
-	row := q.db.QueryRow(ctx, getUpcomingLessonByStudent, arg.After, arg.StudentID)
+	row := q.db.QueryRow(ctx, getUpcomingLessonByStudent, arg.StartsAfter, arg.StudentID)
 	var i SchedulesLessonDetail
 	err := row.Scan(
 		&i.ID,
@@ -484,6 +602,56 @@ type ListLessonsBetweenParams struct {
 // Retrieves all lessons happening between two timestamps
 func (q *Queries) ListLessonsBetween(ctx context.Context, arg ListLessonsBetweenParams) ([]SchedulesLessonDetail, error) {
 	rows, err := q.db.Query(ctx, listLessonsBetween, arg.StartsAt, arg.EndsAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SchedulesLessonDetail{}
+	for rows.Next() {
+		var i SchedulesLessonDetail
+		if err := rows.Scan(
+			&i.ID,
+			&i.ScheduleID,
+			&i.StudentID,
+			&i.ScheduledDate,
+			&i.Status,
+			&i.Notes,
+			&i.LessonFormat,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OnlineLink,
+			&i.AddressName,
+			&i.AddressLine1,
+			&i.AddressLine2,
+			&i.AddressLocality,
+			&i.AddressAdminArea,
+			&i.AddressPostalCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLessonsByStudent = `-- name: ListLessonsByStudent :many
+SELECT
+  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
+FROM
+  schedules.lesson_details
+WHERE
+  student_id = $1
+ORDER BY
+  scheduled_date DESC,
+  id DESC
+`
+
+// Retrieves all of a student's lessons, newest first
+func (q *Queries) ListLessonsByStudent(ctx context.Context, studentID uuid.UUID) ([]SchedulesLessonDetail, error) {
+	rows, err := q.db.Query(ctx, listLessonsByStudent, studentID)
 	if err != nil {
 		return nil, err
 	}
@@ -721,7 +889,7 @@ SET
 WHERE
   id = $11
 RETURNING
-  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at
+  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date
 `
 
 type UpdateLessonParams struct {
@@ -764,6 +932,7 @@ func (q *Queries) UpdateLesson(ctx context.Context, arg UpdateLessonParams) (Sch
 		&i.LessonFormat,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OccurrenceDate,
 	)
 	return i, err
 }
@@ -868,6 +1037,38 @@ func (q *Queries) UpdateLessonOnlineMeetingLink(ctx context.Context, arg UpdateL
 	var i SchedulesLessonOnlineLink
 	err := row.Scan(&i.LessonID, &i.Link)
 	return i, err
+}
+
+const updateLessonStatusByStudent = `-- name: UpdateLessonStatusByStudent :execrows
+UPDATE schedules.lesson_occurrences
+SET
+  status = $1::schedules.lesson_status
+WHERE
+  student_id = $2
+  AND scheduled_date >= $3
+  AND status = $4::schedules.lesson_status
+`
+
+type UpdateLessonStatusByStudentParams struct {
+	ToStatus   SchedulesLessonStatus `json:"to_status"`
+	StudentID  uuid.UUID             `json:"student_id"`
+	StartsFrom time.Time             `json:"starts_from"`
+	FromStatus SchedulesLessonStatus `json:"from_status"`
+}
+
+// Changes the status of a student's lessons from a given time onwards, for
+// lessons that currently have from_status
+func (q *Queries) UpdateLessonStatusByStudent(ctx context.Context, arg UpdateLessonStatusByStudentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateLessonStatusByStudent,
+		arg.ToStatus,
+		arg.StudentID,
+		arg.StartsFrom,
+		arg.FromStatus,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateSchedule = `-- name: UpdateSchedule :one

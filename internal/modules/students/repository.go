@@ -42,7 +42,7 @@ func (r *repository) q(ctx context.Context) students.Querier {
 }
 
 func (r *repository) GetDeletedStudents(ctx context.Context) ([]Student, error) {
-	records, err := r.q(ctx).GetDeletedStudents(ctx)
+	records, err := r.q(ctx).ListDeletedStudents(ctx)
 	if err != nil {
 		return []Student{}, fmt.Errorf("failed to get students: %w", err)
 	}
@@ -164,7 +164,7 @@ func (r *repository) CreateStudentStatus(ctx context.Context, input CreateStuden
 }
 
 func (r *repository) GetStudents(ctx context.Context) ([]Student, error) {
-	records, err := r.q(ctx).GetStudents(ctx)
+	records, err := r.q(ctx).ListStudents(ctx)
 	if err != nil {
 		return []Student{}, fmt.Errorf("failed to get students: %w", err)
 	}
@@ -226,7 +226,7 @@ func (r *repository) GetStudentStatus(ctx context.Context, id uuid.UUID) (Studen
 }
 
 func (r *repository) GetParentsByStudentId(ctx context.Context, studentId uuid.UUID) ([]Parent, error) {
-	record, err := r.q(ctx).GetParentsByStudentID(ctx, studentId)
+	record, err := r.q(ctx).ListParentsByStudent(ctx, studentId)
 	if err != nil {
 		return []Parent{}, fmt.Errorf("failed to get student parents: %w", err)
 	}

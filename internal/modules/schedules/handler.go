@@ -21,7 +21,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /lessons/address", h.handleCreateLessonAddress)
 	mux.HandleFunc("GET /lessons/upcoming", h.handleGetUpcomingLesson)
 	mux.HandleFunc("GET /lessons/week", h.handleGetUpcomingWeek)
-	mux.HandleFunc("PUT ")
+	// mux.HandleFunc("PUT ")
 }
 
 func (h *Handler) handleCreateSchedule(w http.ResponseWriter, r *http.Request) {}

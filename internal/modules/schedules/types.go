@@ -36,6 +36,13 @@ const (
 	LSNoShow             LessonStatus = "no_show"
 )
 
+type CancelledBy string
+
+const (
+	CancelledByStudent CancelledBy = "student"
+	CancelledByTeacher CancelledBy = "teacher"
+)
+
 type Address struct {
 	Name               *string
 	Line1              string
@@ -100,6 +107,16 @@ type CreateLessonInput struct {
 	Format        LessonFormat
 	OnlineLink    *string
 	Address       *Address
+}
+
+// CreateGeneratedLessonInput is a lesson created from a schedule. Both times
+// must be in the schedule's timezone: OccurrenceDate keeps only the calendar date
+type CreateGeneratedLessonInput struct {
+	ScheduleID     int64
+	StudentID      uuid.UUID
+	ScheduledDate  time.Time
+	OccurrenceDate time.Time
+	Format         LessonFormat
 }
 
 type UpdateLessonInput struct {

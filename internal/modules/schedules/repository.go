@@ -25,12 +25,17 @@ type Repository interface {
 	UpdateDefaultAddress(ctx context.Context, input UpdateAddressInput) (Address, error)
 	DeleteSchedule(ctx context.Context, id int64) error
 	CreateLesson(ctx context.Context, input CreateLessonInput) (Lesson, error)
+	CreateGeneratedLesson(ctx context.Context, input CreateGeneratedLessonInput) (lesson Lesson, created bool, err error)
 	CreateLessonOnlineMeetingLink(ctx context.Context, lessonId int64, link string) (string, error)
 	CreateLessonAddress(ctx context.Context, lessonId int64, address Address) (Address, error)
+	GetLesson(ctx context.Context, id int64) (Lesson, error)
+	GetLessonForUpdate(ctx context.Context, id int64) (Lesson, error)
 	GetUpcomingLesson(ctx context.Context, after time.Time) (Lesson, error)
 	GetUpcomingLessonByStudent(ctx context.Context, studentId uuid.UUID, after time.Time) (Lesson, error)
 	ListLessonsBetween(ctx context.Context, startsAt time.Time, endsAt time.Time) ([]Lesson, error)
+	ListLessonsByStudent(ctx context.Context, studentId uuid.UUID) ([]Lesson, error)
 	UpdateLesson(ctx context.Context, input UpdateLessonInput) (Lesson, error)
+	UpdateLessonStatusByStudent(ctx context.Context, studentId uuid.UUID, startsFrom time.Time, from LessonStatus, to LessonStatus) (int, error)
 	UpdateLessonOnlineMeetingLink(ctx context.Context, lessonId int64, link string) (string, error)
 	UpdateLessonAddress(ctx context.Context, input UpdateAddressInput) (Address, error)
 	DeleteLesson(ctx context.Context, id int64) error
@@ -291,6 +296,32 @@ func (r *repository) CreateLesson(ctx context.Context, input CreateLessonInput) 
 	return toLesson(record), nil
 }
 
+// CreateGeneratedLesson returns created = false if the schedule already has a
+// lesson for that date
+func (r *repository) CreateGeneratedLesson(ctx context.Context, input CreateGeneratedLessonInput) (Lesson, bool, error) {
+	format, err := toDBLessonFormat(input.Format)
+	if err != nil {
+		return Lesson{}, false, err
+	}
+
+	params := schedules.CreateGeneratedLessonParams{
+		ScheduleID:     input.ScheduleID,
+		StudentID:      input.StudentID,
+		ScheduledDate:  input.ScheduledDate,
+		OccurrenceDate: input.OccurrenceDate,
+		LessonFormat:   format,
+	}
+
+	record, err := r.q(ctx).CreateGeneratedLesson(ctx, params)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Lesson{}, false, nil
+		}
+		return Lesson{}, false, mapWriteError(err, ErrScheduleNotFound, nil, "failed to create generated lesson")
+	}
+	return toLesson(record), true, nil
+}
+
 func (r *repository) CreateLessonOnlineMeetingLink(ctx context.Context, lessonId int64, link string) (string, error) {
 	params := schedules.CreateLessonOnlineMeetingLinkParams{
 		LessonID: lessonId,
@@ -329,8 +360,32 @@ func (r *repository) CreateLessonAddress(ctx context.Context, lessonId int64, ad
 	}, nil
 }
 
-func (r *repository) GetUpcomingLesson(ctx context.Context, after time.Time) (Lesson, error) {
-	record, err := r.q(ctx).GetUpcomingLesson(ctx, after)
+func (r *repository) GetLesson(ctx context.Context, id int64) (Lesson, error) {
+	record, err := r.q(ctx).GetLesson(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Lesson{}, ErrLessonNotFound
+		}
+		return Lesson{}, fmt.Errorf("failed to get lesson: %w", err)
+	}
+	return toLessonDetail(record), nil
+}
+
+// GetLessonForUpdate locks the lesson until the transaction ends, so call it
+// inside a unit of work. It returns the lesson without its link and address
+func (r *repository) GetLessonForUpdate(ctx context.Context, id int64) (Lesson, error) {
+	record, err := r.q(ctx).GetLessonForUpdate(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Lesson{}, ErrLessonNotFound
+		}
+		return Lesson{}, fmt.Errorf("failed to get lesson for update: %w", err)
+	}
+	return toLesson(record), nil
+}
+
+func (r *repository) GetUpcomingLesson(ctx context.Context, startsAfter time.Time) (Lesson, error) {
+	record, err := r.q(ctx).GetUpcomingLesson(ctx, startsAfter)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Lesson{}, ErrNoUpcomingLesson
@@ -340,10 +395,10 @@ func (r *repository) GetUpcomingLesson(ctx context.Context, after time.Time) (Le
 	return toLessonDetail(record), nil
 }
 
-func (r *repository) GetUpcomingLessonByStudent(ctx context.Context, studentId uuid.UUID, after time.Time) (Lesson, error) {
+func (r *repository) GetUpcomingLessonByStudent(ctx context.Context, studentId uuid.UUID, startsAfter time.Time) (Lesson, error) {
 	params := schedules.GetUpcomingLessonByStudentParams{
-		StudentID: studentId,
-		After:     after,
+		StudentID:   studentId,
+		StartsAfter: startsAfter,
 	}
 
 	record, err := r.q(ctx).GetUpcomingLessonByStudent(ctx, params)
@@ -365,6 +420,19 @@ func (r *repository) ListLessonsBetween(ctx context.Context, startsAt time.Time,
 	records, err := r.q(ctx).ListLessonsBetween(ctx, params)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list lessons: %w", err)
+	}
+
+	result := make([]Lesson, 0, len(records))
+	for _, record := range records {
+		result = append(result, toLessonDetail(record))
+	}
+	return result, nil
+}
+
+func (r *repository) ListLessonsByStudent(ctx context.Context, studentId uuid.UUID) ([]Lesson, error) {
+	records, err := r.q(ctx).ListLessonsByStudent(ctx, studentId)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list student's lessons: %w", err)
 	}
 
 	result := make([]Lesson, 0, len(records))
@@ -407,6 +475,31 @@ func (r *repository) UpdateLesson(ctx context.Context, input UpdateLessonInput) 
 		return Lesson{}, mapWriteError(err, ErrScheduleNotFound, nil, "failed to update lesson")
 	}
 	return toLesson(record), nil
+}
+
+// UpdateLessonStatusByStudent returns how many lessons changed
+func (r *repository) UpdateLessonStatusByStudent(ctx context.Context, studentId uuid.UUID, startsFrom time.Time, from LessonStatus, to LessonStatus) (int, error) {
+	fromStatus, err := toDBLessonStatus(from)
+	if err != nil {
+		return 0, err
+	}
+	toStatus, err := toDBLessonStatus(to)
+	if err != nil {
+		return 0, err
+	}
+
+	params := schedules.UpdateLessonStatusByStudentParams{
+		StudentID:  studentId,
+		StartsFrom: startsFrom,
+		FromStatus: fromStatus,
+		ToStatus:   toStatus,
+	}
+
+	rows, err := r.q(ctx).UpdateLessonStatusByStudent(ctx, params)
+	if err != nil {
+		return 0, fmt.Errorf("failed to update student's lesson statuses: %w", err)
+	}
+	return int(rows), nil
 }
 
 func (r *repository) UpdateLessonOnlineMeetingLink(ctx context.Context, lessonId int64, link string) (string, error) {

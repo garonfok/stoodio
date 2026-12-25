@@ -169,3 +169,18 @@ func (s *service) DeleteStudent(ctx context.Context, id uuid.UUID) (DeletedStude
 func (s *service) DeleteParent(ctx context.Context, input DeleteParentInput) error {
 	return s.repo.DeleteStudentParent(ctx, input)
 }
+
+func (s *service) ListActiveStudentIDs(ctx context.Context) ([]uuid.UUID, error) {
+	students, err := s.repo.GetStudents(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	ids := []uuid.UUID{}
+	for _, student := range students {
+		if student.IsActive {
+			ids = append(ids, student.Id)
+		}
+	}
+	return ids, nil
+}

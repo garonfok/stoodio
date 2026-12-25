@@ -16,6 +16,9 @@ type Querier interface {
 	CreateDefaultAddress(ctx context.Context, arg CreateDefaultAddressParams) (SchedulesDefaultAddress, error)
 	// Inserts a new default online link and returns the created record
 	CreateDefaultOnlineMeetingLink(ctx context.Context, arg CreateDefaultOnlineMeetingLinkParams) (SchedulesDefaultOnlineLink, error)
+	// Inserts a lesson generated from a schedule and returns the created record.
+	// Returns no rows if the schedule already has a lesson for that date
+	CreateGeneratedLesson(ctx context.Context, arg CreateGeneratedLessonParams) (SchedulesLessonOccurrence, error)
 	// Inserts a new lesson occurrence and returns the created record
 	CreateLesson(ctx context.Context, arg CreateLessonParams) (SchedulesLessonOccurrence, error)
 	// Inserts a new address and returns the created record
@@ -28,14 +31,21 @@ type Querier interface {
 	DeleteLesson(ctx context.Context, id int64) (int64, error)
 	// Removes a schedule from the database
 	DeleteSchedule(ctx context.Context, id int64) (int64, error)
+	// Retrieves a lesson by its id with its online link and address
+	GetLesson(ctx context.Context, id int64) (SchedulesLessonDetail, error)
+	// Retrieves a lesson and locks it until the transaction ends, so its status
+	// can't change between the service checking it and updating it
+	GetLessonForUpdate(ctx context.Context, id int64) (SchedulesLessonOccurrence, error)
 	// Retrieves a recurring lesson schedule with the default location
 	GetSchedule(ctx context.Context, id int64) (GetScheduleRow, error)
 	// Retrieves the next scheduled lesson after a given time
-	GetUpcomingLesson(ctx context.Context, after time.Time) (SchedulesLessonDetail, error)
+	GetUpcomingLesson(ctx context.Context, startsAfter time.Time) (SchedulesLessonDetail, error)
 	// Retrieves a student's next scheduled lesson after a given time
 	GetUpcomingLessonByStudent(ctx context.Context, arg GetUpcomingLessonByStudentParams) (SchedulesLessonDetail, error)
 	// Retrieves all lessons happening between two timestamps
 	ListLessonsBetween(ctx context.Context, arg ListLessonsBetweenParams) ([]SchedulesLessonDetail, error)
+	// Retrieves all of a student's lessons, newest first
+	ListLessonsByStudent(ctx context.Context, studentID uuid.UUID) ([]SchedulesLessonDetail, error)
 	// Retrieves a student's recurring lesson schedules with the default location
 	ListSchedulesByStudent(ctx context.Context, studentID uuid.UUID) ([]ListSchedulesByStudentRow, error)
 	// Updates a schedule's default address and returns the updated record
@@ -48,6 +58,9 @@ type Querier interface {
 	UpdateLessonAddress(ctx context.Context, arg UpdateLessonAddressParams) (SchedulesLessonAddress, error)
 	// Updates an online meeting link and returns the updated record
 	UpdateLessonOnlineMeetingLink(ctx context.Context, arg UpdateLessonOnlineMeetingLinkParams) (SchedulesLessonOnlineLink, error)
+	// Changes the status of a student's lessons from a given time onwards, for
+	// lessons that currently have from_status
+	UpdateLessonStatusByStudent(ctx context.Context, arg UpdateLessonStatusByStudentParams) (int64, error)
 	// Updates a schedule and returns the updated record
 	UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) (SchedulesLessonSchedule, error)
 }

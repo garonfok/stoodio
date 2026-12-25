@@ -15,10 +15,7 @@ VALUES
     sqlc.arg (day_of_week),
     sqlc.arg (start_time),
     sqlc.arg (timezone),
-    COALESCE(
-      sqlc.narg (duration_mins),
-      60
-    ),
+    COALESCE(sqlc.narg (duration_mins), 60),
     sqlc.arg (lesson_format)
   )
 RETURNING
@@ -84,6 +81,29 @@ VALUES
 RETURNING
   *;
 
+-- name: CreateGeneratedLesson :one
+-- Inserts a lesson generated from a schedule and returns the created record.
+-- Returns no rows if the schedule already has a lesson for that date
+INSERT INTO
+  schedules.lesson_occurrences (
+    schedule_id,
+    student_id,
+    scheduled_date,
+    occurrence_date,
+    lesson_format
+  )
+VALUES
+  (
+    sqlc.arg (schedule_id)::BIGINT,
+    sqlc.arg (student_id),
+    sqlc.arg (scheduled_date),
+    sqlc.arg (occurrence_date)::DATE,
+    sqlc.arg (lesson_format)
+  ) ON CONFLICT (schedule_id, occurrence_date)
+DO NOTHING
+RETURNING
+  *;
+
 -- name: CreateLessonOnlineMeetingLink :one
 -- Inserts a new online link and returns the created record
 INSERT INTO
@@ -118,6 +138,26 @@ VALUES
 RETURNING
   *;
 
+-- name: GetLesson :one
+-- Retrieves a lesson by its id with its online link and address
+SELECT
+  *
+FROM
+  schedules.lesson_details
+WHERE
+  id = sqlc.arg (id);
+
+-- name: GetLessonForUpdate :one
+-- Retrieves a lesson and locks it until the transaction ends, so its status
+-- can't change between the service checking it and updating it
+SELECT
+  *
+FROM
+  schedules.lesson_occurrences
+WHERE
+  id = sqlc.arg (id) FOR
+UPDATE;
+
 -- name: GetUpcomingLesson :one
 -- Retrieves the next scheduled lesson after a given time
 SELECT
@@ -125,7 +165,7 @@ SELECT
 FROM
   schedules.lesson_details
 WHERE
-  scheduled_date > sqlc.arg (after)
+  scheduled_date > sqlc.arg (starts_after)
   AND status = 'scheduled'
 ORDER BY
   scheduled_date ASC
@@ -139,7 +179,7 @@ SELECT
 FROM
   schedules.lesson_details
 WHERE
-  scheduled_date > sqlc.arg (after)
+  scheduled_date > sqlc.arg (starts_after)
   AND status = 'scheduled'
   AND student_id = sqlc.arg (student_id)
 ORDER BY
@@ -197,6 +237,18 @@ WHERE
   AND scheduled_date < sqlc.arg (ends_at)
 ORDER BY
   scheduled_date ASC;
+
+-- name: ListLessonsByStudent :many
+-- Retrieves all of a student's lessons, newest first
+SELECT
+  *
+FROM
+  schedules.lesson_details
+WHERE
+  student_id = sqlc.arg (student_id)
+ORDER BY
+  scheduled_date DESC,
+  id DESC;
 
 -- name: UpdateSchedule :one
 -- Updates a schedule and returns the updated record
@@ -341,6 +393,17 @@ WHERE
   id = sqlc.arg (id)
 RETURNING
   *;
+
+-- name: UpdateLessonStatusByStudent :execrows
+-- Changes the status of a student's lessons from a given time onwards, for
+-- lessons that currently have from_status
+UPDATE schedules.lesson_occurrences
+SET
+  status = sqlc.arg (to_status)::schedules.lesson_status
+WHERE
+  student_id = sqlc.arg (student_id)
+  AND scheduled_date >= sqlc.arg (starts_from)
+  AND status = sqlc.arg (from_status)::schedules.lesson_status;
 
 -- name: DeleteSchedule :execrows
 -- Removes a schedule from the database
