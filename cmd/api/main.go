@@ -1,6 +1,7 @@
 package main
 
 import (
+	"api/internal/modules/schedules"
 	"api/internal/modules/students"
 	"api/internal/platform/database"
 	"context"
@@ -22,7 +23,9 @@ import (
 )
 
 func main() {
-	run()
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
 }
 
 func run() error {
@@ -56,35 +59,37 @@ func run() error {
 
 	mountStudentModule(mux, pool)
 	//mountPaymentModule(mux, conn)
-	//mountScheduleModule(mux, conn)
+	studentService := mountStudentModule(mux, pool)
+	mountScheduleModule(mux, pool, studentService)
 
 	return serve(mux, ":8080")
 }
 
-func mountStudentModule(mux *http.ServeMux, pool *pgxpool.Pool) {
+//	func mountPaymentModule(mux *http.ServeMux, conn *pgx.Conn) {
+//		repository := paymentRepository.New(conn)
+//		service := payments.NewService(repository)
+//		handler := payments.NewHandler(service)
+//
+//		handler.RegisterRoutes(mux)
+//	}
+func mountStudentModule(mux *http.ServeMux, pool *pgxpool.Pool) students.Service {
 	uowManager := database.NewUoWManager(pool)
 	repository := students.NewRepository(pool)
 	service := students.NewService(repository, uowManager)
 	handler := students.NewHandler(service)
 
 	handler.RegisterRoutes(mux)
+	return service
 }
 
-//func mountPaymentModule(mux *http.ServeMux, conn *pgx.Conn) {
-//	repository := paymentRepository.New(conn)
-//	service := payments.NewService(repository)
-//	handler := payments.NewHandler(service)
-//
-//	handler.RegisterRoutes(mux)
-//}
-//
-//func mountScheduleModule(mux *http.ServeMux, conn *pgx.Conn) {
-//	repository := scheduleRepository.New(conn)
-//	service := schedules.NewService(repository)
-//	handler := schedules.NewHandler(service)
-//
-//	handler.RegisterRoutes(mux)
-//}
+func mountScheduleModule(mux *http.ServeMux, pool *pgxpool.Pool, studentService students.Service) {
+	uowManager := database.NewUoWManager(pool)
+	repository := schedules.NewRepository(pool)
+	service := schedules.NewService(repository, uowManager, studentService)
+	handler := schedules.NewHandler(service)
+
+	handler.RegisterRoutes(mux)
+}
 
 func serve(handler http.Handler, addr string) error {
 	srv := &http.Server{

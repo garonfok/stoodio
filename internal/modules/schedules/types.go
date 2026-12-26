@@ -228,3 +228,43 @@ type LessonResponse struct {
 	CreatedAt     time.Time    `json:"created_at"`
 	UpdatedAt     time.Time    `json:"updated_at"`
 }
+
+type CreateLessonsForMonthRequest struct {
+	Year      int        `json:"year"`
+	Month     int        `json:"month"`
+	StudentID *uuid.UUID `json:"student_id"` // null means every active student
+}
+
+// CreateLessonsForMonthResponse has Incomplete set if some students' lessons
+// couldn't be created
+type CreateLessonsForMonthResponse struct {
+	Lessons    []LessonResponse `json:"lessons"`
+	Incomplete bool             `json:"incomplete"`
+}
+
+type RescheduleLessonRequest struct {
+	ScheduledDate time.Time `json:"scheduled_date"`
+}
+
+type CancelLessonRequest struct {
+	CancelledBy CancelledBy `json:"cancelled_by"`
+}
+
+type CancelFutureLessonsRequest struct {
+	From        *time.Time  `json:"from"` // null means now
+	CancelledBy CancelledBy `json:"cancelled_by"`
+}
+
+type CancelFutureLessonsResponse struct {
+	Cancelled int `json:"cancelled"`
+}
+
+type ChangeLessonFormatRequest struct {
+	Format LessonFormat `json:"lesson_format"`
+}
+
+// UpdateLessonNotesRequest uses Optional so that leaving notes out is an error
+// and only null clears them
+type UpdateLessonNotesRequest struct {
+	Notes optional.Optional[string] `json:"notes"`
+}

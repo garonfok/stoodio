@@ -1,12 +1,10 @@
 package students
 
 import (
-	"encoding/json"
+	httpx "api/internal/platform"
 	"errors"
 	"log/slog"
 	"net/http"
-
-	"github.com/google/uuid"
 )
 
 type Handler struct {
@@ -41,7 +39,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 }
 
 func (h *Handler) handleCreateStudent(w http.ResponseWriter, r *http.Request) {
-	body, ok := readBody[CreateStudentRequest](w, r)
+	body, ok := httpx.ReadBody[CreateStudentRequest](w, r)
 	if !ok {
 		return
 	}
@@ -57,7 +55,7 @@ func (h *Handler) handleCreateStudent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, r, http.StatusCreated, CreateStudentResponse{
+	httpx.WriteJSON(w, r, http.StatusCreated, CreateStudentResponse{
 		Id:         student.Id,
 		FirstName:  student.FirstName,
 		LastName:   student.LastName,
@@ -69,11 +67,11 @@ func (h *Handler) handleCreateStudent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleCreateParent(w http.ResponseWriter, r *http.Request) {
-	studentId, ok := readID(w, r, "id", "student")
+	studentId, ok := httpx.ReadUUID(w, r, "id", "student")
 	if !ok {
 		return
 	}
-	body, ok := readBody[CreateParentRequest](w, r)
+	body, ok := httpx.ReadBody[CreateParentRequest](w, r)
 	if !ok {
 		return
 	}
@@ -90,7 +88,7 @@ func (h *Handler) handleCreateParent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, r, http.StatusCreated, CreateParentResponse{
+	httpx.WriteJSON(w, r, http.StatusCreated, CreateParentResponse{
 		ID:          parent.Id,
 		FirstName:   parent.FirstName,
 		LastName:    parent.LastName,
@@ -100,11 +98,11 @@ func (h *Handler) handleCreateParent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleSetStatus(w http.ResponseWriter, r *http.Request) {
-	studentId, ok := readID(w, r, "id", "student")
+	studentId, ok := httpx.ReadUUID(w, r, "id", "student")
 	if !ok {
 		return
 	}
-	body, ok := readBody[CreateStudentStatusRequest](w, r)
+	body, ok := httpx.ReadBody[CreateStudentStatusRequest](w, r)
 	if !ok {
 		return
 	}
@@ -118,7 +116,7 @@ func (h *Handler) handleSetStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, r, http.StatusCreated, CreateStudentStatusResponse{
+	httpx.WriteJSON(w, r, http.StatusCreated, CreateStudentStatusResponse{
 		StudentId: status.StudentID,
 		IsActive:  status.IsActive,
 		CreatedAt: status.CreatedAt,
@@ -143,11 +141,11 @@ func (h *Handler) handleGetStudents(w http.ResponseWriter, r *http.Request) {
 			IsActive:   student.IsActive,
 		})
 	}
-	writeJSON(w, r, http.StatusOK, response)
+	httpx.WriteJSON(w, r, http.StatusOK, response)
 }
 
 func (h *Handler) handleGetStudent(w http.ResponseWriter, r *http.Request) {
-	id, ok := readID(w, r, "id", "student")
+	id, ok := httpx.ReadUUID(w, r, "id", "student")
 	if !ok {
 		return
 	}
@@ -158,7 +156,7 @@ func (h *Handler) handleGetStudent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, r, http.StatusOK, GetStudentResponse{
+	httpx.WriteJSON(w, r, http.StatusOK, GetStudentResponse{
 		ID:         student.Id,
 		FirstName:  student.FirstName,
 		LastName:   student.LastName,
@@ -171,11 +169,11 @@ func (h *Handler) handleGetStudent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handlePatchStudent(w http.ResponseWriter, r *http.Request) {
-	id, ok := readID(w, r, "id", "student")
+	id, ok := httpx.ReadUUID(w, r, "id", "student")
 	if !ok {
 		return
 	}
-	body, ok := readBody[PatchStudentRequest](w, r)
+	body, ok := httpx.ReadBody[PatchStudentRequest](w, r)
 	if !ok {
 		return
 	}
@@ -192,7 +190,7 @@ func (h *Handler) handlePatchStudent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, r, http.StatusOK, PatchStudentResponse{
+	httpx.WriteJSON(w, r, http.StatusOK, PatchStudentResponse{
 		FirstName:  student.FirstName,
 		LastName:   student.LastName,
 		Instrument: student.Instrument,
@@ -201,11 +199,11 @@ func (h *Handler) handlePatchStudent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handlePatchParent(w http.ResponseWriter, r *http.Request) {
-	parentId, ok := readID(w, r, "parentId", "parent")
+	parentId, ok := httpx.ReadUUID(w, r, "parentId", "parent")
 	if !ok {
 		return
 	}
-	body, ok := readBody[PatchParentRequest](w, r)
+	body, ok := httpx.ReadBody[PatchParentRequest](w, r)
 	if !ok {
 		return
 	}
@@ -222,7 +220,7 @@ func (h *Handler) handlePatchParent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, r, http.StatusOK, PatchParentResponse{
+	httpx.WriteJSON(w, r, http.StatusOK, PatchParentResponse{
 		FirstName:   parent.FirstName,
 		LastName:    parent.LastName,
 		Email:       parent.Email,
@@ -231,7 +229,7 @@ func (h *Handler) handlePatchParent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleDeleteStudent(w http.ResponseWriter, r *http.Request) {
-	id, ok := readID(w, r, "id", "student")
+	id, ok := httpx.ReadUUID(w, r, "id", "student")
 	if !ok {
 		return
 	}
@@ -244,11 +242,11 @@ func (h *Handler) handleDeleteStudent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleDeleteParent(w http.ResponseWriter, r *http.Request) {
-	studentId, ok := readID(w, r, "studentId", "student")
+	studentId, ok := httpx.ReadUUID(w, r, "studentId", "student")
 	if !ok {
 		return
 	}
-	parentId, ok := readID(w, r, "parentId", "parent")
+	parentId, ok := httpx.ReadUUID(w, r, "parentId", "parent")
 	if !ok {
 		return
 	}
@@ -258,36 +256,4 @@ func (h *Handler) handleDeleteParent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// readID and readBody write the error response themselves, so a handler only
-// has to return when ok is false
-
-func readID(w http.ResponseWriter, r *http.Request, param string, name string) (id uuid.UUID, ok bool) {
-	id, err := uuid.Parse(r.PathValue(param))
-	if err != nil {
-		http.Error(w, "Invalid "+name+" ID format", http.StatusBadRequest)
-		return uuid.Nil, false
-	}
-	return id, true
-}
-
-func readBody[T interface{ Validate() error }](w http.ResponseWriter, r *http.Request) (body T, ok bool) {
-	if err := decodeJSON(w, r, &body); err != nil {
-		http.Error(w, "Invalid request payload", http.StatusBadRequest)
-		return body, false
-	}
-	if err := body.Validate(); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return body, false
-	}
-	return body, true
-}
-
-func writeJSON(w http.ResponseWriter, r *http.Request, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(body); err != nil {
-		slog.ErrorContext(r.Context(), "encode response", "error", err)
-	}
 }
