@@ -1,6 +1,7 @@
 package main
 
 import (
+	"api/internal/modules/payments"
 	"api/internal/modules/schedules"
 	"api/internal/modules/students"
 	"api/internal/platform/database"
@@ -57,20 +58,13 @@ func run() error {
 
 	mux := http.NewServeMux()
 
-	//mountPaymentModule(mux, conn)
 	studentService := mountStudentModule(mux, pool)
+	mountPaymentModule(mux, pool, studentService)
 	mountScheduleModule(mux, pool, studentService)
 
 	return serve(mux, ":8080")
 }
 
-//	func mountPaymentModule(mux *http.ServeMux, conn *pgx.Conn) {
-//		repository := paymentRepository.New(conn)
-//		service := payments.NewService(repository)
-//		handler := payments.NewHandler(service)
-//
-//		handler.RegisterRoutes(mux)
-//	}
 func mountStudentModule(mux *http.ServeMux, pool *pgxpool.Pool) students.Service {
 	uowManager := database.NewUoWManager(pool)
 	repository := students.NewRepository(pool)
@@ -79,6 +73,15 @@ func mountStudentModule(mux *http.ServeMux, pool *pgxpool.Pool) students.Service
 
 	handler.RegisterRoutes(mux)
 	return service
+}
+
+func mountPaymentModule(mux *http.ServeMux, pool *pgxpool.Pool, studentService students.Service) {
+	uowManager := database.NewUoWManager(pool)
+	repository := payments.NewRepository(pool)
+	service := payments.NewService(repository, uowManager, studentService)
+	handler := payments.NewHandler(service)
+
+	handler.RegisterRoutes(mux)
 }
 
 func mountScheduleModule(mux *http.ServeMux, pool *pgxpool.Pool, studentService students.Service) {

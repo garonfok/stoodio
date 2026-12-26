@@ -219,3 +219,123 @@ type ChargeLessonInput struct {
 	StudentID  uuid.UUID
 	LessonDate time.Time // in the schedule's timezone
 }
+
+// ---------------------------------------------------------------------------
+// HTTP requests and responses (handler only)
+// Money is in cents, and charge dates travel as "2006-01-02" strings
+// ---------------------------------------------------------------------------
+
+type CreateBillingProfileRequest struct {
+	StudentID        uuid.UUID `json:"student_id"`
+	DefaultRateCents *int64    `json:"default_rate_cents"` // a pointer, so leaving it out isn't a free student
+}
+
+type PatchBillingProfileRequest struct {
+	DefaultRateCents         optional.Optional[int64]     `json:"default_rate_cents"`
+	PreferredPaymentMethodID optional.Optional[uuid.UUID] `json:"preferred_payment_method_id"`
+}
+
+type BillingProfileResponse struct {
+	ID                       uuid.UUID  `json:"id"`
+	StudentID                uuid.UUID  `json:"student_id"`
+	DefaultRateCents         int64      `json:"default_rate_cents"`
+	PreferredPaymentMethodID *uuid.UUID `json:"preferred_payment_method_id"`
+	CreatedAt                time.Time  `json:"created_at"`
+	UpdatedAt                time.Time  `json:"updated_at"`
+}
+
+type ZelleBody struct {
+	RecipientName string  `json:"recipient_name"`
+	PhoneNumber   *string `json:"phone_number"`
+	Email         *string `json:"email"`
+	Tag           *string `json:"tag"`
+}
+
+type AddPaymentMethodRequest struct {
+	Method        TransactionMethod `json:"method"`
+	Zelle         *ZelleBody        `json:"zelle"`
+	PaypalHandle  *string           `json:"paypal_handle"`
+	VenmoUsername *string           `json:"venmo_username"`
+}
+
+type UpdatePaymentMethodRequest struct {
+	Zelle         *ZelleBody `json:"zelle"`
+	PaypalHandle  *string    `json:"paypal_handle"`
+	VenmoUsername *string    `json:"venmo_username"`
+}
+
+type PaymentMethodResponse struct {
+	ID               uuid.UUID         `json:"id"`
+	BillingProfileID uuid.UUID         `json:"billing_profile_id"`
+	Method           TransactionMethod `json:"method"`
+	IsPreferred      bool              `json:"is_preferred"`
+	Zelle            *ZelleBody        `json:"zelle"`
+	PaypalHandle     *string           `json:"paypal_handle"`
+	VenmoUsername    *string           `json:"venmo_username"`
+	CreatedAt        time.Time         `json:"created_at"`
+}
+
+type RecordPaymentRequest struct {
+	StudentID         uuid.UUID         `json:"student_id"`
+	AmountCents       int64             `json:"amount_cents"`
+	Method            TransactionMethod `json:"method"`
+	Status            *PaymentStatus    `json:"status"`
+	ExternalReference *string           `json:"external_reference"`
+	ReceivedAt        *time.Time        `json:"received_at"`
+}
+
+type PatchPaymentRequest struct {
+	AmountCents       optional.Optional[int64]             `json:"amount_cents"`
+	Method            optional.Optional[TransactionMethod] `json:"method"`
+	ExternalReference optional.Optional[string]            `json:"external_reference"`
+	ReceivedAt        optional.Optional[time.Time]         `json:"received_at"`
+}
+
+type PaymentResponse struct {
+	ID                uuid.UUID         `json:"id"`
+	StudentID         uuid.UUID         `json:"student_id"`
+	AmountCents       int64             `json:"amount_cents"`
+	Method            TransactionMethod `json:"method"`
+	Status            PaymentStatus     `json:"status"`
+	ExternalReference *string           `json:"external_reference"`
+	ReceivedAt        time.Time         `json:"received_at"`
+	SettledAt         *time.Time        `json:"settled_at"`
+	CreatedAt         time.Time         `json:"created_at"`
+	UpdatedAt         time.Time         `json:"updated_at"`
+	VoidedAt          *time.Time        `json:"voided_at"`
+}
+
+type AddChargeRequest struct {
+	StudentID   uuid.UUID    `json:"student_id"`
+	AmountCents int64        `json:"amount_cents"`
+	Description string       `json:"description"`
+	SourceType  ChargeSource `json:"source_type"`
+	ChargeDate  string       `json:"charge_date"`
+}
+
+type ReplaceChargeRequest struct {
+	AmountCents *int64 `json:"amount_cents"` // a pointer, so leaving it out isn't a free lesson
+	Description string `json:"description"`
+}
+
+type ChargeResponse struct {
+	ID          uuid.UUID    `json:"id"`
+	StudentID   uuid.UUID    `json:"student_id"`
+	AmountCents int64        `json:"amount_cents"`
+	Description string       `json:"description"`
+	SourceType  ChargeSource `json:"source_type"`
+	SourceID    string       `json:"source_id"`
+	ChargeDate  string       `json:"charge_date"`
+	CreatedAt   time.Time    `json:"created_at"`
+	VoidedAt    *time.Time   `json:"voided_at"`
+}
+
+type AccountBalanceResponse struct {
+	StudentID     uuid.UUID `json:"student_id"`
+	BalanceCents  int64     `json:"balance_cents"`
+	ChargedCents  int64     `json:"charged_cents"`
+	PendingCents  int64     `json:"pending_cents"`
+	ClearedCents  int64     `json:"cleared_cents"`
+	BouncedCents  int64     `json:"bounced_cents"`
+	RefundedCents int64     `json:"refunded_cents"`
+}
