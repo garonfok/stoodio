@@ -88,3 +88,6 @@ logs/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Built by "go build ./cmd/api"
+/api
