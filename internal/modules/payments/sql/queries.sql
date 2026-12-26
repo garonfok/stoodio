@@ -56,9 +56,11 @@ RETURNING
   *;
 
 -- name: CreatePayment :one
--- Inserts a new payment and returns the created record
+-- Inserts a new payment and returns the created record. Returns no rows if the
+-- idempotency key was already used
 INSERT INTO
   payments.payments (
+    idempotency_key,
     student_id,
     amount_cents,
     transaction_method,
@@ -69,6 +71,7 @@ INSERT INTO
   )
 VALUES
   (
+    sqlc.arg (idempotency_key),
     sqlc.arg (student_id),
     sqlc.arg (amount_cents),
     sqlc.arg (transaction_method),
@@ -83,6 +86,7 @@ VALUES
     ),
     sqlc.narg (settled_at)
   )
+ON CONFLICT (idempotency_key) DO NOTHING
 RETURNING
   *;
 
@@ -249,6 +253,15 @@ FROM
   payments.payments
 WHERE
   id = sqlc.arg (id);
+
+-- name: GetPaymentByIdempotencyKey :one
+-- Retrieves the payment that was created with an idempotency key
+SELECT
+  *
+FROM
+  payments.payments
+WHERE
+  idempotency_key = sqlc.arg (idempotency_key);
 
 -- name: ListPaymentsByStudent :many
 -- Retrieves all payments associated with a student id

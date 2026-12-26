@@ -15,7 +15,8 @@ type Querier interface {
 	CreateBillingProfile(ctx context.Context, arg CreateBillingProfileParams) (PaymentsBillingProfile, error)
 	// Creates a new charge and returns the created record
 	CreateCharge(ctx context.Context, arg CreateChargeParams) (PaymentsCharge, error)
-	// Inserts a new payment and returns the created record
+	// Inserts a new payment and returns the created record. Returns no rows if the
+	// idempotency key was already used
 	CreatePayment(ctx context.Context, arg CreatePaymentParams) (PaymentsPayment, error)
 	// Inserts a new payment method and returns the created record
 	CreatePaymentMethod(ctx context.Context, arg CreatePaymentMethodParams) (PaymentsPaymentMethod, error)
@@ -40,6 +41,8 @@ type Querier interface {
 	GetLedgerTotals(ctx context.Context, studentID uuid.UUID) (GetLedgerTotalsRow, error)
 	// Retrieves a payment by its id
 	GetPayment(ctx context.Context, id uuid.UUID) (PaymentsPayment, error)
+	// Retrieves the payment that was created with an idempotency key
+	GetPaymentByIdempotencyKey(ctx context.Context, idempotencyKey uuid.UUID) (PaymentsPayment, error)
 	// Retrieves all charges associated with a student id, including voided ones
 	ListChargesByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsCharge, error)
 	// Sums each student's charges, leaving out voided ones, and their payments by

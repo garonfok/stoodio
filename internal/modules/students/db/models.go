@@ -311,6 +311,7 @@ type PaymentsPayment struct {
 	SettledAt         *time.Time                `json:"settled_at"`
 	CreatedAt         time.Time                 `json:"created_at"`
 	UpdatedAt         time.Time                 `json:"updated_at"`
+	IdempotencyKey    uuid.UUID                 `json:"idempotency_key"`
 }
 
 type PaymentsPaymentMethod struct {

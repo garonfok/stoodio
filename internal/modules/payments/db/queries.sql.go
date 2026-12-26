@@ -96,6 +96,7 @@ func (q *Queries) CreateCharge(ctx context.Context, arg CreateChargeParams) (Pay
 const createPayment = `-- name: CreatePayment :one
 INSERT INTO
   payments.payments (
+    idempotency_key,
     student_id,
     amount_cents,
     transaction_method,
@@ -109,22 +110,25 @@ VALUES
     $1,
     $2,
     $3,
+    $4,
     COALESCE(
-      $4::payments.payment_status,
+      $5::payments.payment_status,
       'pending'
     ),
-    $5,
+    $6,
     COALESCE(
-      $6::TIMESTAMPTZ,
+      $7::TIMESTAMPTZ,
       CURRENT_TIMESTAMP
     ),
-    $7
+    $8
   )
+ON CONFLICT (idempotency_key) DO NOTHING
 RETURNING
-  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key
 `
 
 type CreatePaymentParams struct {
+	IdempotencyKey    uuid.UUID                 `json:"idempotency_key"`
 	StudentID         uuid.UUID                 `json:"student_id"`
 	AmountCents       int64                     `json:"amount_cents"`
 	TransactionMethod PaymentsTransactionMethod `json:"transaction_method"`
@@ -134,9 +138,11 @@ type CreatePaymentParams struct {
 	SettledAt         *time.Time                `json:"settled_at"`
 }
 
-// Inserts a new payment and returns the created record
+// Inserts a new payment and returns the created record. Returns no rows if the
+// idempotency key was already used
 func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (PaymentsPayment, error) {
 	row := q.db.QueryRow(ctx, createPayment,
+		arg.IdempotencyKey,
 		arg.StudentID,
 		arg.AmountCents,
 		arg.TransactionMethod,
@@ -157,6 +163,7 @@ func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (P
 		&i.SettledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IdempotencyKey,
 	)
 	return i, err
 }
@@ -468,7 +475,7 @@ func (q *Queries) GetLedgerTotals(ctx context.Context, studentID uuid.UUID) (Get
 
 const getPayment = `-- name: GetPayment :one
 SELECT
-  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key
 FROM
   payments.payments
 WHERE
@@ -490,6 +497,36 @@ func (q *Queries) GetPayment(ctx context.Context, id uuid.UUID) (PaymentsPayment
 		&i.SettledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IdempotencyKey,
+	)
+	return i, err
+}
+
+const getPaymentByIdempotencyKey = `-- name: GetPaymentByIdempotencyKey :one
+SELECT
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key
+FROM
+  payments.payments
+WHERE
+  idempotency_key = $1
+`
+
+// Retrieves the payment that was created with an idempotency key
+func (q *Queries) GetPaymentByIdempotencyKey(ctx context.Context, idempotencyKey uuid.UUID) (PaymentsPayment, error) {
+	row := q.db.QueryRow(ctx, getPaymentByIdempotencyKey, idempotencyKey)
+	var i PaymentsPayment
+	err := row.Scan(
+		&i.ID,
+		&i.StudentID,
+		&i.AmountCents,
+		&i.TransactionMethod,
+		&i.Status,
+		&i.ExternalReference,
+		&i.ReceivedAt,
+		&i.SettledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IdempotencyKey,
 	)
 	return i, err
 }
@@ -721,7 +758,7 @@ func (q *Queries) ListPaymentMethodsByBillingProfile(ctx context.Context, billin
 
 const listPaymentsByStudent = `-- name: ListPaymentsByStudent :many
 SELECT
-  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key
 FROM
   payments.payments
 WHERE
@@ -752,6 +789,7 @@ func (q *Queries) ListPaymentsByStudent(ctx context.Context, studentID uuid.UUID
 			&i.SettledAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IdempotencyKey,
 		); err != nil {
 			return nil, err
 		}
@@ -831,7 +869,7 @@ SET
 WHERE
   id = $9
 RETURNING
-  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key
 `
 
 type UpdatePaymentParams struct {
@@ -871,6 +909,7 @@ func (q *Queries) UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (P
 		&i.SettledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IdempotencyKey,
 	)
 	return i, err
 }
@@ -972,7 +1011,7 @@ WHERE
   id = $3
   AND status = $4::payments.payment_status
 RETURNING
-  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key
 `
 
 type UpdatePaymentStatusParams struct {
@@ -1002,6 +1041,7 @@ func (q *Queries) UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStat
 		&i.SettledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IdempotencyKey,
 	)
 	return i, err
 }
