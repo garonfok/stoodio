@@ -57,7 +57,6 @@ func run() error {
 
 	mux := http.NewServeMux()
 
-	mountStudentModule(mux, pool)
 	//mountPaymentModule(mux, conn)
 	studentService := mountStudentModule(mux, pool)
 	mountScheduleModule(mux, pool, studentService)
