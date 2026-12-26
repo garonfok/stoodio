@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/shopspring/decimal"
 )
 
@@ -387,15 +388,16 @@ type SchedulesLessonDetail struct {
 }
 
 type SchedulesLessonOccurrence struct {
-	ID            int64                 `json:"id"`
-	ScheduleID    *int64                `json:"schedule_id"`
-	StudentID     uuid.UUID             `json:"student_id"`
-	ScheduledDate time.Time             `json:"scheduled_date"`
-	Status        SchedulesLessonStatus `json:"status"`
-	Notes         *string               `json:"notes"`
-	LessonFormat  SchedulesLessonFormat `json:"lesson_format"`
-	CreatedAt     time.Time             `json:"created_at"`
-	UpdatedAt     time.Time             `json:"updated_at"`
+	ID             int64                 `json:"id"`
+	ScheduleID     *int64                `json:"schedule_id"`
+	StudentID      uuid.UUID             `json:"student_id"`
+	ScheduledDate  time.Time             `json:"scheduled_date"`
+	Status         SchedulesLessonStatus `json:"status"`
+	Notes          *string               `json:"notes"`
+	LessonFormat   SchedulesLessonFormat `json:"lesson_format"`
+	CreatedAt      time.Time             `json:"created_at"`
+	UpdatedAt      time.Time             `json:"updated_at"`
+	OccurrenceDate pgtype.Date           `json:"occurrence_date"`
 }
 
 type SchedulesLessonOnlineLink struct {
