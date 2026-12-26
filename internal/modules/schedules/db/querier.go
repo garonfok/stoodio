@@ -42,22 +42,33 @@ type Querier interface {
 	GetUpcomingLesson(ctx context.Context, startsAfter time.Time) (SchedulesLessonDetail, error)
 	// Retrieves a student's next scheduled lesson after a given time
 	GetUpcomingLessonByStudent(ctx context.Context, arg GetUpcomingLessonByStudentParams) (SchedulesLessonDetail, error)
+	// Retrieves and locks the lessons generated from a schedule for a given date
+	// onwards
+	ListGeneratedLessons(ctx context.Context, arg ListGeneratedLessonsParams) ([]SchedulesLessonOccurrence, error)
 	// Retrieves all lessons happening between two timestamps
 	ListLessonsBetween(ctx context.Context, arg ListLessonsBetweenParams) ([]SchedulesLessonDetail, error)
 	// Retrieves all of a student's lessons, newest first
 	ListLessonsByStudent(ctx context.Context, studentID uuid.UUID) ([]SchedulesLessonDetail, error)
 	// Retrieves a student's recurring lesson schedules with the default location
 	ListSchedulesByStudent(ctx context.Context, studentID uuid.UUID) ([]ListSchedulesByStudentRow, error)
+	// Locks a schedule until the transaction ends, so two changes to the same
+	// schedule can't both move its lessons
+	LockSchedule(ctx context.Context, id int64) (int64, error)
 	// Updates a schedule's default address and returns the updated record
 	UpdateDefaultAddress(ctx context.Context, arg UpdateDefaultAddressParams) (SchedulesDefaultAddress, error)
 	// Updates a default online meeting link and returns the updated record
 	UpdateDefaultOnlineMeetingLink(ctx context.Context, arg UpdateDefaultOnlineMeetingLinkParams) (SchedulesDefaultOnlineLink, error)
+	// Moves a generated lesson to a new slot, time and format
+	UpdateGeneratedLesson(ctx context.Context, arg UpdateGeneratedLessonParams) error
 	// Updates a lesson occurrence and returns the updated record
 	UpdateLesson(ctx context.Context, arg UpdateLessonParams) (SchedulesLessonOccurrence, error)
 	// Updates a lesson's address and returns the updated record
 	UpdateLessonAddress(ctx context.Context, arg UpdateLessonAddressParams) (SchedulesLessonAddress, error)
 	// Updates an online meeting link and returns the updated record
 	UpdateLessonOnlineMeetingLink(ctx context.Context, arg UpdateLessonOnlineMeetingLinkParams) (SchedulesLessonOnlineLink, error)
+	// Changes the status of a schedule's lessons from a given time onwards, for
+	// lessons that currently have from_status
+	UpdateLessonStatusBySchedule(ctx context.Context, arg UpdateLessonStatusByScheduleParams) (int64, error)
 	// Changes the status of a student's lessons from a given time onwards, for
 	// lessons that currently have from_status
 	UpdateLessonStatusByStudent(ctx context.Context, arg UpdateLessonStatusByStudentParams) (int64, error)

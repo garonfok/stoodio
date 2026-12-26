@@ -582,6 +582,57 @@ func (q *Queries) GetUpcomingLessonByStudent(ctx context.Context, arg GetUpcomin
 	return i, err
 }
 
+const listGeneratedLessons = `-- name: ListGeneratedLessons :many
+SELECT
+  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date
+FROM
+  schedules.lesson_occurrences
+WHERE
+  schedule_id = $1::BIGINT
+  AND occurrence_date >= $2::DATE
+ORDER BY
+  occurrence_date
+FOR UPDATE
+`
+
+type ListGeneratedLessonsParams struct {
+	ScheduleID int64     `json:"schedule_id"`
+	FirstDate  time.Time `json:"first_date"`
+}
+
+// Retrieves and locks the lessons generated from a schedule for a given date
+// onwards
+func (q *Queries) ListGeneratedLessons(ctx context.Context, arg ListGeneratedLessonsParams) ([]SchedulesLessonOccurrence, error) {
+	rows, err := q.db.Query(ctx, listGeneratedLessons, arg.ScheduleID, arg.FirstDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SchedulesLessonOccurrence{}
+	for rows.Next() {
+		var i SchedulesLessonOccurrence
+		if err := rows.Scan(
+			&i.ID,
+			&i.ScheduleID,
+			&i.StudentID,
+			&i.ScheduledDate,
+			&i.Status,
+			&i.Notes,
+			&i.LessonFormat,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OccurrenceDate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLessonsBetween = `-- name: ListLessonsBetween :many
 SELECT
   id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
@@ -761,6 +812,25 @@ func (q *Queries) ListSchedulesByStudent(ctx context.Context, studentID uuid.UUI
 	return items, nil
 }
 
+const lockSchedule = `-- name: LockSchedule :one
+SELECT
+  id
+FROM
+  schedules.lesson_schedules
+WHERE
+  id = $1
+FOR UPDATE
+`
+
+// Locks a schedule until the transaction ends, so two changes to the same
+// schedule can't both move its lessons
+func (q *Queries) LockSchedule(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRow(ctx, lockSchedule, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const updateDefaultAddress = `-- name: UpdateDefaultAddress :one
 UPDATE schedules.default_address
 SET
@@ -861,6 +931,34 @@ func (q *Queries) UpdateDefaultOnlineMeetingLink(ctx context.Context, arg Update
 	var i SchedulesDefaultOnlineLink
 	err := row.Scan(&i.ScheduleID, &i.Link)
 	return i, err
+}
+
+const updateGeneratedLesson = `-- name: UpdateGeneratedLesson :exec
+UPDATE schedules.lesson_occurrences
+SET
+  occurrence_date = $1::DATE,
+  scheduled_date = $2,
+  lesson_format = $3
+WHERE
+  id = $4
+`
+
+type UpdateGeneratedLessonParams struct {
+	OccurrenceDate time.Time             `json:"occurrence_date"`
+	ScheduledDate  time.Time             `json:"scheduled_date"`
+	LessonFormat   SchedulesLessonFormat `json:"lesson_format"`
+	ID             int64                 `json:"id"`
+}
+
+// Moves a generated lesson to a new slot, time and format
+func (q *Queries) UpdateGeneratedLesson(ctx context.Context, arg UpdateGeneratedLessonParams) error {
+	_, err := q.db.Exec(ctx, updateGeneratedLesson,
+		arg.OccurrenceDate,
+		arg.ScheduledDate,
+		arg.LessonFormat,
+		arg.ID,
+	)
+	return err
 }
 
 const updateLesson = `-- name: UpdateLesson :one
@@ -1037,6 +1135,38 @@ func (q *Queries) UpdateLessonOnlineMeetingLink(ctx context.Context, arg UpdateL
 	var i SchedulesLessonOnlineLink
 	err := row.Scan(&i.LessonID, &i.Link)
 	return i, err
+}
+
+const updateLessonStatusBySchedule = `-- name: UpdateLessonStatusBySchedule :execrows
+UPDATE schedules.lesson_occurrences
+SET
+  status = $1::schedules.lesson_status
+WHERE
+  schedule_id = $2::BIGINT
+  AND scheduled_date >= $3
+  AND status = $4::schedules.lesson_status
+`
+
+type UpdateLessonStatusByScheduleParams struct {
+	ToStatus   SchedulesLessonStatus `json:"to_status"`
+	ScheduleID int64                 `json:"schedule_id"`
+	StartsFrom time.Time             `json:"starts_from"`
+	FromStatus SchedulesLessonStatus `json:"from_status"`
+}
+
+// Changes the status of a schedule's lessons from a given time onwards, for
+// lessons that currently have from_status
+func (q *Queries) UpdateLessonStatusBySchedule(ctx context.Context, arg UpdateLessonStatusByScheduleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateLessonStatusBySchedule,
+		arg.ToStatus,
+		arg.ScheduleID,
+		arg.StartsFrom,
+		arg.FromStatus,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateLessonStatusByStudent = `-- name: UpdateLessonStatusByStudent :execrows

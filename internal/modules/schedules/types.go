@@ -109,6 +109,17 @@ type CreateLessonInput struct {
 	Address       *Address
 }
 
+// GeneratedLesson is what's needed to move a lesson when its schedule changes.
+// OccurrenceDate is its slot: the date the schedule put it on, even if the
+// lesson was rescheduled since
+type GeneratedLesson struct {
+	ID             int64
+	Status         LessonStatus
+	Format         LessonFormat
+	ScheduledDate  time.Time
+	OccurrenceDate time.Time
+}
+
 // CreateGeneratedLessonInput is a lesson created from a schedule. Both times
 // must be in the schedule's timezone: OccurrenceDate keeps only the calendar date
 type CreateGeneratedLessonInput struct {

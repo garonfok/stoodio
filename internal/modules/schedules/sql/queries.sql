@@ -250,6 +250,31 @@ ORDER BY
   scheduled_date DESC,
   id DESC;
 
+-- name: LockSchedule :one
+-- Locks a schedule until the transaction ends, so two changes to the same
+-- schedule can't both move its lessons
+SELECT
+  id
+FROM
+  schedules.lesson_schedules
+WHERE
+  id = sqlc.arg (id)
+FOR UPDATE;
+
+-- name: ListGeneratedLessons :many
+-- Retrieves and locks the lessons generated from a schedule for a given date
+-- onwards
+SELECT
+  *
+FROM
+  schedules.lesson_occurrences
+WHERE
+  schedule_id = sqlc.arg (schedule_id)::BIGINT
+  AND occurrence_date >= sqlc.arg (first_date)::DATE
+ORDER BY
+  occurrence_date
+FOR UPDATE;
+
 -- name: UpdateSchedule :one
 -- Updates a schedule and returns the updated record
 UPDATE schedules.lesson_schedules
@@ -404,6 +429,27 @@ WHERE
   student_id = sqlc.arg (student_id)
   AND scheduled_date >= sqlc.arg (starts_from)
   AND status = sqlc.arg (from_status)::schedules.lesson_status;
+
+-- name: UpdateLessonStatusBySchedule :execrows
+-- Changes the status of a schedule's lessons from a given time onwards, for
+-- lessons that currently have from_status
+UPDATE schedules.lesson_occurrences
+SET
+  status = sqlc.arg (to_status)::schedules.lesson_status
+WHERE
+  schedule_id = sqlc.arg (schedule_id)::BIGINT
+  AND scheduled_date >= sqlc.arg (starts_from)
+  AND status = sqlc.arg (from_status)::schedules.lesson_status;
+
+-- name: UpdateGeneratedLesson :exec
+-- Moves a generated lesson to a new slot, time and format
+UPDATE schedules.lesson_occurrences
+SET
+  occurrence_date = sqlc.arg (occurrence_date)::DATE,
+  scheduled_date = sqlc.arg (scheduled_date),
+  lesson_format = sqlc.arg (lesson_format)
+WHERE
+  id = sqlc.arg (id);
 
 -- name: DeleteSchedule :execrows
 -- Removes a schedule from the database

@@ -20,6 +20,7 @@ type Repository interface {
 	CreateDefaultAddress(ctx context.Context, scheduleId int64, address Address) (Address, error)
 	GetSchedule(ctx context.Context, id int64) (Schedule, error)
 	ListSchedulesByStudent(ctx context.Context, studentId uuid.UUID) ([]Schedule, error)
+	LockSchedule(ctx context.Context, id int64) error
 	UpdateSchedule(ctx context.Context, input UpdateScheduleInput) (Schedule, error)
 	UpdateDefaultOnlineMeetingLink(ctx context.Context, scheduleId int64, link string) (string, error)
 	UpdateDefaultAddress(ctx context.Context, input UpdateAddressInput) (Address, error)
@@ -35,6 +36,9 @@ type Repository interface {
 	ListLessonsBetween(ctx context.Context, startsAt time.Time, endsAt time.Time) ([]Lesson, error)
 	ListLessonsByStudent(ctx context.Context, studentId uuid.UUID) ([]Lesson, error)
 	UpdateLesson(ctx context.Context, input UpdateLessonInput) (Lesson, error)
+	ListGeneratedLessons(ctx context.Context, scheduleId int64, firstDate time.Time) ([]GeneratedLesson, error)
+	UpdateGeneratedLesson(ctx context.Context, lesson GeneratedLesson) error
+	UpdateLessonStatusBySchedule(ctx context.Context, scheduleId int64, startsFrom time.Time, from LessonStatus, to LessonStatus) (int, error)
 	UpdateLessonStatusByStudent(ctx context.Context, studentId uuid.UUID, startsFrom time.Time, from LessonStatus, to LessonStatus) (int, error)
 	UpdateLessonOnlineMeetingLink(ctx context.Context, lessonId int64, link string) (string, error)
 	UpdateLessonAddress(ctx context.Context, input UpdateAddressInput) (Address, error)
@@ -475,6 +479,82 @@ func (r *repository) UpdateLesson(ctx context.Context, input UpdateLessonInput) 
 		return Lesson{}, mapWriteError(err, ErrScheduleNotFound, nil, "failed to update lesson")
 	}
 	return toLesson(record), nil
+}
+
+// LockSchedule makes other changes to the schedule wait until the transaction
+// ends, so call it inside a unit of work
+func (r *repository) LockSchedule(ctx context.Context, id int64) error {
+	if _, err := r.q(ctx).LockSchedule(ctx, id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrScheduleNotFound
+		}
+		return fmt.Errorf("failed to lock schedule: %w", err)
+	}
+	return nil
+}
+
+// ListGeneratedLessons also locks the lessons, so call it inside a unit of work
+func (r *repository) ListGeneratedLessons(ctx context.Context, scheduleId int64, firstDate time.Time) ([]GeneratedLesson, error) {
+	records, err := r.q(ctx).ListGeneratedLessons(ctx, schedules.ListGeneratedLessonsParams{
+		ScheduleID: scheduleId,
+		FirstDate:  firstDate,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to list generated lessons: %w", err)
+	}
+
+	result := make([]GeneratedLesson, 0, len(records))
+	for _, record := range records {
+		result = append(result, GeneratedLesson{
+			ID:             record.ID,
+			Status:         LessonStatus(record.Status),
+			Format:         LessonFormat(record.LessonFormat),
+			ScheduledDate:  record.ScheduledDate,
+			OccurrenceDate: *record.OccurrenceDate, // never nil: the query compares it to a date
+		})
+	}
+	return result, nil
+}
+
+func (r *repository) UpdateGeneratedLesson(ctx context.Context, lesson GeneratedLesson) error {
+	format, err := toDBLessonFormat(lesson.Format)
+	if err != nil {
+		return err
+	}
+
+	err = r.q(ctx).UpdateGeneratedLesson(ctx, schedules.UpdateGeneratedLessonParams{
+		ID:             lesson.ID,
+		OccurrenceDate: lesson.OccurrenceDate,
+		ScheduledDate:  lesson.ScheduledDate,
+		LessonFormat:   format,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to update generated lesson: %w", err)
+	}
+	return nil
+}
+
+// UpdateLessonStatusBySchedule returns how many lessons changed
+func (r *repository) UpdateLessonStatusBySchedule(ctx context.Context, scheduleId int64, startsFrom time.Time, from LessonStatus, to LessonStatus) (int, error) {
+	fromStatus, err := toDBLessonStatus(from)
+	if err != nil {
+		return 0, err
+	}
+	toStatus, err := toDBLessonStatus(to)
+	if err != nil {
+		return 0, err
+	}
+
+	rows, err := r.q(ctx).UpdateLessonStatusBySchedule(ctx, schedules.UpdateLessonStatusByScheduleParams{
+		ScheduleID: scheduleId,
+		StartsFrom: startsFrom,
+		FromStatus: fromStatus,
+		ToStatus:   toStatus,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("failed to update schedule's lesson statuses: %w", err)
+	}
+	return int(rows), nil
 }
 
 // UpdateLessonStatusByStudent returns how many lessons changed

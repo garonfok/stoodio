@@ -108,22 +108,77 @@ func (s *service) ListSchedulesByStudent(ctx context.Context, studentId uuid.UUI
 	return s.repo.ListSchedulesByStudent(ctx, studentId)
 }
 
-// UpdateSchedule doesn't change lessons that were already created from the schedule
+// UpdateSchedule also moves the schedule's upcoming lessons to the new day,
+// time and format
 func (s *service) UpdateSchedule(ctx context.Context, input UpdateScheduleInput) (Schedule, error) {
-	var schedule Schedule
+	var updated Schedule
 	err := s.uow.Do(ctx, func(ctx context.Context) error {
+		if err := s.repo.LockSchedule(ctx, input.ID); err != nil {
+			return err
+		}
+		old, err := s.repo.GetSchedule(ctx, input.ID)
+		if err != nil {
+			return err
+		}
 		if _, err := s.repo.UpdateSchedule(ctx, input); err != nil {
 			return err
 		}
 		// Read it back, because the update doesn't return the default link and address
-		var err error
-		schedule, err = s.repo.GetSchedule(ctx, input.ID)
-		return err
+		updated, err = s.repo.GetSchedule(ctx, input.ID)
+		if err != nil {
+			return err
+		}
+		return s.moveUpcomingLessons(ctx, old, updated)
 	})
 	if err != nil {
 		return Schedule{}, err
 	}
-	return schedule, nil
+	return updated, nil
+}
+
+// moveUpcomingLessons moves lessons to where the updated schedule puts them, in
+// the same week (Sunday to Saturday). It leaves a lesson where it is if:
+//   - it's completed, cancelled or a no-show
+//   - it was rescheduled by hand, so it isn't at the schedule's old time
+//   - its old or new time has already passed
+//
+// Every lesson's slot moves, even if the lesson itself doesn't. That way
+// CreateLessonsForMonth knows the week already has a lesson
+func (s *service) moveUpcomingLessons(ctx context.Context, old Schedule, updated Schedule) error {
+	oldLocation, err := loadLocation(old)
+	if err != nil {
+		return err
+	}
+	newLocation, err := loadLocation(updated)
+	if err != nil {
+		return err
+	}
+
+	now := time.Now()
+	today := now.In(oldLocation)
+	weekStart := today.AddDate(0, 0, -int(today.Weekday()))
+	days := int(weekdays[updated.DayOfWeek] - weekdays[old.DayOfWeek])
+
+	lessons, err := s.repo.ListGeneratedLessons(ctx, old.ID, weekStart)
+	if err != nil {
+		return err
+	}
+	for _, lesson := range lessons {
+		oldTime := startsOn(old, lesson.OccurrenceDate, oldLocation)
+		lesson.OccurrenceDate = lesson.OccurrenceDate.AddDate(0, 0, days)
+		newTime := startsOn(updated, lesson.OccurrenceDate, newLocation)
+
+		if lesson.Status == LSScheduled && lesson.ScheduledDate.Equal(oldTime) && oldTime.After(now) && newTime.After(now) {
+			lesson.ScheduledDate = newTime
+			if updated.Format != old.Format {
+				lesson.Format = updated.Format
+			}
+		}
+		if err := s.repo.UpdateGeneratedLesson(ctx, lesson); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *service) SetDefaultOnlineLink(ctx context.Context, scheduleId int64, link string) error {
@@ -156,8 +211,15 @@ func replaceAddress(ownerId int64, address Address) UpdateAddressInput {
 	}
 }
 
+// DeleteSchedule also cancels the schedule's upcoming lessons. Past and
+// cancelled lessons are kept, but no longer belong to a schedule
 func (s *service) DeleteSchedule(ctx context.Context, id int64) error {
-	return s.repo.DeleteSchedule(ctx, id)
+	return s.uow.Do(ctx, func(ctx context.Context) error {
+		if _, err := s.repo.UpdateLessonStatusBySchedule(ctx, id, time.Now(), LSScheduled, LSCancelledByTeacher); err != nil {
+			return err
+		}
+		return s.repo.DeleteSchedule(ctx, id)
+	})
 }
 
 // CreateLesson adds a one-off lesson, or an extra lesson on a schedule
@@ -484,16 +546,16 @@ var weekdays = map[DayOfWeek]time.Weekday{
 // lessonDates returns when a schedule's lessons start in a month. They're built
 // in the schedule's timezone, so 4pm stays 4pm when the clocks change
 func lessonDates(schedule Schedule, year int, month time.Month) ([]time.Time, error) {
-	location, err := time.LoadLocation(schedule.Timezone)
+	location, err := loadLocation(schedule)
 	if err != nil {
-		return nil, fmt.Errorf("schedule %d has an invalid timezone: %w", schedule.ID, err)
+		return nil, err
 	}
 	weekday, ok := weekdays[schedule.DayOfWeek]
 	if !ok {
 		return nil, fmt.Errorf("schedule %d has an unknown day of week: %q", schedule.ID, schedule.DayOfWeek)
 	}
 
-	first := time.Date(year, month, 1, schedule.StartTime.Hour(), schedule.StartTime.Minute(), 0, 0, location)
+	first := startsOn(schedule, time.Date(year, month, 1, 0, 0, 0, 0, time.UTC), location)
 	daysUntil := (int(weekday-first.Weekday()) + 7) % 7
 
 	var dates []time.Time
@@ -501,4 +563,17 @@ func lessonDates(schedule Schedule, year int, month time.Month) ([]time.Time, er
 		dates = append(dates, date)
 	}
 	return dates, nil
+}
+
+// startsOn returns when a schedule's lesson starts on a given date
+func startsOn(schedule Schedule, date time.Time, location *time.Location) time.Time {
+	return time.Date(date.Year(), date.Month(), date.Day(), schedule.StartTime.Hour(), schedule.StartTime.Minute(), 0, 0, location)
+}
+
+func loadLocation(schedule Schedule) (*time.Location, error) {
+	location, err := time.LoadLocation(schedule.Timezone)
+	if err != nil {
+		return nil, fmt.Errorf("schedule %d has an invalid timezone: %w", schedule.ID, err)
+	}
+	return location, nil
 }
