@@ -10,31 +10,30 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/shopspring/decimal"
 )
 
 const createBillingProfile = `-- name: CreateBillingProfile :one
 INSERT INTO
-  payments.billing_profiles (student_id, default_rate)
+  payments.billing_profiles (student_id, default_rate_cents)
 VALUES
   ($1, $2)
 RETURNING
-  id, student_id, default_rate, preferred_payment_method_id, created_at, updated_at
+  id, student_id, default_rate_cents, preferred_payment_method_id, created_at, updated_at
 `
 
 type CreateBillingProfileParams struct {
-	StudentID   uuid.UUID       `json:"student_id"`
-	DefaultRate decimal.Decimal `json:"default_rate"`
+	StudentID        uuid.UUID `json:"student_id"`
+	DefaultRateCents int64     `json:"default_rate_cents"`
 }
 
 // Inserts a new billing profile and returns the created record
 func (q *Queries) CreateBillingProfile(ctx context.Context, arg CreateBillingProfileParams) (PaymentsBillingProfile, error) {
-	row := q.db.QueryRow(ctx, createBillingProfile, arg.StudentID, arg.DefaultRate)
+	row := q.db.QueryRow(ctx, createBillingProfile, arg.StudentID, arg.DefaultRateCents)
 	var i PaymentsBillingProfile
 	err := row.Scan(
 		&i.ID,
 		&i.StudentID,
-		&i.DefaultRate,
+		&i.DefaultRateCents,
 		&i.PreferredPaymentMethodID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -46,7 +45,7 @@ const createCharge = `-- name: CreateCharge :one
 INSERT INTO
   payments.charges (
     student_id,
-    amount,
+    amount_cents,
     description,
     source_type,
     source_id
@@ -60,12 +59,12 @@ VALUES
     $5
   )
 RETURNING
-  id, student_id, amount, description, source_type, source_id, created_at, voided_at
+  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at
 `
 
 type CreateChargeParams struct {
 	StudentID   uuid.UUID            `json:"student_id"`
-	Amount      decimal.Decimal      `json:"amount"`
+	AmountCents int64                `json:"amount_cents"`
 	Description string               `json:"description"`
 	SourceType  PaymentsChargeSource `json:"source_type"`
 	SourceID    string               `json:"source_id"`
@@ -75,7 +74,7 @@ type CreateChargeParams struct {
 func (q *Queries) CreateCharge(ctx context.Context, arg CreateChargeParams) (PaymentsCharge, error) {
 	row := q.db.QueryRow(ctx, createCharge,
 		arg.StudentID,
-		arg.Amount,
+		arg.AmountCents,
 		arg.Description,
 		arg.SourceType,
 		arg.SourceID,
@@ -84,7 +83,7 @@ func (q *Queries) CreateCharge(ctx context.Context, arg CreateChargeParams) (Pay
 	err := row.Scan(
 		&i.ID,
 		&i.StudentID,
-		&i.Amount,
+		&i.AmountCents,
 		&i.Description,
 		&i.SourceType,
 		&i.SourceID,
@@ -98,7 +97,7 @@ const createPayment = `-- name: CreatePayment :one
 INSERT INTO
   payments.payments (
     student_id,
-    amount,
+    amount_cents,
     transaction_method,
     status,
     external_reference,
@@ -122,12 +121,12 @@ VALUES
     $7
   )
 RETURNING
-  id, student_id, amount, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
 `
 
 type CreatePaymentParams struct {
 	StudentID         uuid.UUID                 `json:"student_id"`
-	Amount            decimal.Decimal           `json:"amount"`
+	AmountCents       int64                     `json:"amount_cents"`
 	TransactionMethod PaymentsTransactionMethod `json:"transaction_method"`
 	Status            *PaymentsPaymentStatus    `json:"status"`
 	ExternalReference *string                   `json:"external_reference"`
@@ -139,7 +138,7 @@ type CreatePaymentParams struct {
 func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (PaymentsPayment, error) {
 	row := q.db.QueryRow(ctx, createPayment,
 		arg.StudentID,
-		arg.Amount,
+		arg.AmountCents,
 		arg.TransactionMethod,
 		arg.Status,
 		arg.ExternalReference,
@@ -150,7 +149,7 @@ func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (P
 	err := row.Scan(
 		&i.ID,
 		&i.StudentID,
-		&i.Amount,
+		&i.AmountCents,
 		&i.TransactionMethod,
 		&i.Status,
 		&i.ExternalReference,
@@ -315,7 +314,7 @@ func (q *Queries) DeletePaymentMethod(ctx context.Context, id uuid.UUID) (int64,
 
 const getActiveChargeBySource = `-- name: GetActiveChargeBySource :one
 SELECT
-  id, student_id, amount, description, source_type, source_id, created_at, voided_at
+  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at
 FROM
   payments.charges
 WHERE
@@ -336,7 +335,7 @@ func (q *Queries) GetActiveChargeBySource(ctx context.Context, arg GetActiveChar
 	err := row.Scan(
 		&i.ID,
 		&i.StudentID,
-		&i.Amount,
+		&i.AmountCents,
 		&i.Description,
 		&i.SourceType,
 		&i.SourceID,
@@ -348,7 +347,7 @@ func (q *Queries) GetActiveChargeBySource(ctx context.Context, arg GetActiveChar
 
 const getBillingProfileByStudent = `-- name: GetBillingProfileByStudent :one
 SELECT
-  id, student_id, default_rate, preferred_payment_method_id, created_at, updated_at
+  id, student_id, default_rate_cents, preferred_payment_method_id, created_at, updated_at
 FROM
   payments.billing_profiles
 WHERE
@@ -362,7 +361,7 @@ func (q *Queries) GetBillingProfileByStudent(ctx context.Context, studentID uuid
 	err := row.Scan(
 		&i.ID,
 		&i.StudentID,
-		&i.DefaultRate,
+		&i.DefaultRateCents,
 		&i.PreferredPaymentMethodID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -372,7 +371,7 @@ func (q *Queries) GetBillingProfileByStudent(ctx context.Context, studentID uuid
 
 const getCharge = `-- name: GetCharge :one
 SELECT
-  id, student_id, amount, description, source_type, source_id, created_at, voided_at
+  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at
 FROM
   payments.charges
 WHERE
@@ -386,7 +385,7 @@ func (q *Queries) GetCharge(ctx context.Context, id uuid.UUID) (PaymentsCharge, 
 	err := row.Scan(
 		&i.ID,
 		&i.StudentID,
-		&i.Amount,
+		&i.AmountCents,
 		&i.Description,
 		&i.SourceType,
 		&i.SourceID,
@@ -401,7 +400,7 @@ SELECT
   COALESCE(
     (
       SELECT
-        SUM(c.amount)
+        SUM(c.amount_cents)
       FROM
         payments.charges c
       WHERE
@@ -409,35 +408,35 @@ SELECT
         AND c.voided_at IS NULL
     ),
     0
-  )::NUMERIC AS charged,
+  )::BIGINT AS charged_cents,
   COALESCE(
-    SUM(p.amount) FILTER (
+    SUM(p.amount_cents) FILTER (
       WHERE
         p.status = 'pending'
     ),
     0
-  )::NUMERIC AS pending,
+  )::BIGINT AS pending_cents,
   COALESCE(
-    SUM(p.amount) FILTER (
+    SUM(p.amount_cents) FILTER (
       WHERE
         p.status = 'cleared'
     ),
     0
-  )::NUMERIC AS cleared,
+  )::BIGINT AS cleared_cents,
   COALESCE(
-    SUM(p.amount) FILTER (
+    SUM(p.amount_cents) FILTER (
       WHERE
         p.status = 'bounced'
     ),
     0
-  )::NUMERIC AS bounced,
+  )::BIGINT AS bounced_cents,
   COALESCE(
-    SUM(p.amount) FILTER (
+    SUM(p.amount_cents) FILTER (
       WHERE
         p.status = 'refunded'
     ),
     0
-  )::NUMERIC AS refunded
+  )::BIGINT AS refunded_cents
 FROM
   payments.payments p
 WHERE
@@ -445,11 +444,11 @@ WHERE
 `
 
 type GetLedgerTotalsRow struct {
-	Charged  decimal.Decimal `json:"charged"`
-	Pending  decimal.Decimal `json:"pending"`
-	Cleared  decimal.Decimal `json:"cleared"`
-	Bounced  decimal.Decimal `json:"bounced"`
-	Refunded decimal.Decimal `json:"refunded"`
+	ChargedCents  int64 `json:"charged_cents"`
+	PendingCents  int64 `json:"pending_cents"`
+	ClearedCents  int64 `json:"cleared_cents"`
+	BouncedCents  int64 `json:"bounced_cents"`
+	RefundedCents int64 `json:"refunded_cents"`
 }
 
 // Retrieves the sum of a student's charges, leaving out voided ones, and payments
@@ -458,18 +457,18 @@ func (q *Queries) GetLedgerTotals(ctx context.Context, studentID uuid.UUID) (Get
 	row := q.db.QueryRow(ctx, getLedgerTotals, studentID)
 	var i GetLedgerTotalsRow
 	err := row.Scan(
-		&i.Charged,
-		&i.Pending,
-		&i.Cleared,
-		&i.Bounced,
-		&i.Refunded,
+		&i.ChargedCents,
+		&i.PendingCents,
+		&i.ClearedCents,
+		&i.BouncedCents,
+		&i.RefundedCents,
 	)
 	return i, err
 }
 
 const getPayment = `-- name: GetPayment :one
 SELECT
-  id, student_id, amount, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
 FROM
   payments.payments
 WHERE
@@ -483,7 +482,7 @@ func (q *Queries) GetPayment(ctx context.Context, id uuid.UUID) (PaymentsPayment
 	err := row.Scan(
 		&i.ID,
 		&i.StudentID,
-		&i.Amount,
+		&i.AmountCents,
 		&i.TransactionMethod,
 		&i.Status,
 		&i.ExternalReference,
@@ -497,7 +496,7 @@ func (q *Queries) GetPayment(ctx context.Context, id uuid.UUID) (PaymentsPayment
 
 const listChargesByStudent = `-- name: ListChargesByStudent :many
 SELECT
-  id, student_id, amount, description, source_type, source_id, created_at, voided_at
+  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at
 FROM
   payments.charges
 WHERE
@@ -520,7 +519,7 @@ func (q *Queries) ListChargesByStudent(ctx context.Context, studentID uuid.UUID)
 		if err := rows.Scan(
 			&i.ID,
 			&i.StudentID,
-			&i.Amount,
+			&i.AmountCents,
 			&i.Description,
 			&i.SourceType,
 			&i.SourceID,
@@ -542,7 +541,7 @@ WITH
   charge_totals AS (
     SELECT
       student_id,
-      SUM(amount) AS charged
+      SUM(amount_cents) AS charged_cents
     FROM
       payments.charges
     WHERE
@@ -553,22 +552,22 @@ WITH
   payment_totals AS (
     SELECT
       student_id,
-      SUM(amount) FILTER (
+      SUM(amount_cents) FILTER (
         WHERE
           status = 'pending'
-      ) AS pending,
-      SUM(amount) FILTER (
+      ) AS pending_cents,
+      SUM(amount_cents) FILTER (
         WHERE
           status = 'cleared'
-      ) AS cleared,
-      SUM(amount) FILTER (
+      ) AS cleared_cents,
+      SUM(amount_cents) FILTER (
         WHERE
           status = 'bounced'
-      ) AS bounced,
-      SUM(amount) FILTER (
+      ) AS bounced_cents,
+      SUM(amount_cents) FILTER (
         WHERE
           status = 'refunded'
-      ) AS refunded
+      ) AS refunded_cents
     FROM
       payments.payments
     GROUP BY
@@ -593,11 +592,11 @@ WITH
 SELECT
   s.student_id,
   bp.id AS billing_profile_id,
-  COALESCE(c.charged, 0)::NUMERIC AS charged,
-  COALESCE(p.pending, 0)::NUMERIC AS pending,
-  COALESCE(p.cleared, 0)::NUMERIC AS cleared,
-  COALESCE(p.bounced, 0)::NUMERIC AS bounced,
-  COALESCE(p.refunded, 0)::NUMERIC AS refunded
+  COALESCE(c.charged_cents, 0)::BIGINT AS charged_cents,
+  COALESCE(p.pending_cents, 0)::BIGINT AS pending_cents,
+  COALESCE(p.cleared_cents, 0)::BIGINT AS cleared_cents,
+  COALESCE(p.bounced_cents, 0)::BIGINT AS bounced_cents,
+  COALESCE(p.refunded_cents, 0)::BIGINT AS refunded_cents
 FROM
   student_ids s
   LEFT JOIN payments.billing_profiles bp ON bp.student_id = s.student_id
@@ -608,13 +607,13 @@ ORDER BY
 `
 
 type ListLedgerTotalsRow struct {
-	StudentID        uuid.UUID       `json:"student_id"`
-	BillingProfileID *uuid.UUID      `json:"billing_profile_id"`
-	Charged          decimal.Decimal `json:"charged"`
-	Pending          decimal.Decimal `json:"pending"`
-	Cleared          decimal.Decimal `json:"cleared"`
-	Bounced          decimal.Decimal `json:"bounced"`
-	Refunded         decimal.Decimal `json:"refunded"`
+	StudentID        uuid.UUID  `json:"student_id"`
+	BillingProfileID *uuid.UUID `json:"billing_profile_id"`
+	ChargedCents     int64      `json:"charged_cents"`
+	PendingCents     int64      `json:"pending_cents"`
+	ClearedCents     int64      `json:"cleared_cents"`
+	BouncedCents     int64      `json:"bounced_cents"`
+	RefundedCents    int64      `json:"refunded_cents"`
 }
 
 // Sums each student's charges, leaving out voided ones, and their payments by
@@ -631,11 +630,11 @@ func (q *Queries) ListLedgerTotals(ctx context.Context) ([]ListLedgerTotalsRow, 
 		if err := rows.Scan(
 			&i.StudentID,
 			&i.BillingProfileID,
-			&i.Charged,
-			&i.Pending,
-			&i.Cleared,
-			&i.Bounced,
-			&i.Refunded,
+			&i.ChargedCents,
+			&i.PendingCents,
+			&i.ClearedCents,
+			&i.BouncedCents,
+			&i.RefundedCents,
 		); err != nil {
 			return nil, err
 		}
@@ -722,7 +721,7 @@ func (q *Queries) ListPaymentMethodsByBillingProfile(ctx context.Context, billin
 
 const listPaymentsByStudent = `-- name: ListPaymentsByStudent :many
 SELECT
-  id, student_id, amount, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
 FROM
   payments.payments
 WHERE
@@ -745,7 +744,7 @@ func (q *Queries) ListPaymentsByStudent(ctx context.Context, studentID uuid.UUID
 		if err := rows.Scan(
 			&i.ID,
 			&i.StudentID,
-			&i.Amount,
+			&i.AmountCents,
 			&i.TransactionMethod,
 			&i.Status,
 			&i.ExternalReference,
@@ -767,9 +766,9 @@ func (q *Queries) ListPaymentsByStudent(ctx context.Context, studentID uuid.UUID
 const updateBillingProfile = `-- name: UpdateBillingProfile :one
 UPDATE payments.billing_profiles
 SET
-  default_rate = CASE
-    WHEN $1::BOOLEAN THEN $2::NUMERIC(10, 2)
-    ELSE default_rate
+  default_rate_cents = CASE
+    WHEN $1::BOOLEAN THEN $2::BIGINT
+    ELSE default_rate_cents
   END,
   preferred_payment_method_id = CASE
     WHEN $3::BOOLEAN THEN $4::UUID
@@ -778,22 +777,22 @@ SET
 WHERE
   id = $5
 RETURNING
-  id, student_id, default_rate, preferred_payment_method_id, created_at, updated_at
+  id, student_id, default_rate_cents, preferred_payment_method_id, created_at, updated_at
 `
 
 type UpdateBillingProfileParams struct {
-	UpdateDefaultRate              bool            `json:"update_default_rate"`
-	DefaultRate                    decimal.Decimal `json:"default_rate"`
-	UpdatePreferredPaymentMethodID bool            `json:"update_preferred_payment_method_id"`
-	PreferredPaymentMethodID       *uuid.UUID      `json:"preferred_payment_method_id"`
-	ID                             uuid.UUID       `json:"id"`
+	UpdateDefaultRateCents         bool       `json:"update_default_rate_cents"`
+	DefaultRateCents               int64      `json:"default_rate_cents"`
+	UpdatePreferredPaymentMethodID bool       `json:"update_preferred_payment_method_id"`
+	PreferredPaymentMethodID       *uuid.UUID `json:"preferred_payment_method_id"`
+	ID                             uuid.UUID  `json:"id"`
 }
 
 // Updates a billing profile and returns the updated record
 func (q *Queries) UpdateBillingProfile(ctx context.Context, arg UpdateBillingProfileParams) (PaymentsBillingProfile, error) {
 	row := q.db.QueryRow(ctx, updateBillingProfile,
-		arg.UpdateDefaultRate,
-		arg.DefaultRate,
+		arg.UpdateDefaultRateCents,
+		arg.DefaultRateCents,
 		arg.UpdatePreferredPaymentMethodID,
 		arg.PreferredPaymentMethodID,
 		arg.ID,
@@ -802,7 +801,7 @@ func (q *Queries) UpdateBillingProfile(ctx context.Context, arg UpdateBillingPro
 	err := row.Scan(
 		&i.ID,
 		&i.StudentID,
-		&i.DefaultRate,
+		&i.DefaultRateCents,
 		&i.PreferredPaymentMethodID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -813,9 +812,9 @@ func (q *Queries) UpdateBillingProfile(ctx context.Context, arg UpdateBillingPro
 const updatePayment = `-- name: UpdatePayment :one
 UPDATE payments.payments
 SET
-  amount = CASE
-    WHEN $1::BOOLEAN THEN $2::NUMERIC(10, 2)
-    ELSE amount
+  amount_cents = CASE
+    WHEN $1::BOOLEAN THEN $2::BIGINT
+    ELSE amount_cents
   END,
   transaction_method = CASE
     WHEN $3::BOOLEAN THEN $4::payments.transaction_method
@@ -832,12 +831,12 @@ SET
 WHERE
   id = $9
 RETURNING
-  id, student_id, amount, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
 `
 
 type UpdatePaymentParams struct {
-	UpdateAmount            bool                      `json:"update_amount"`
-	Amount                  decimal.Decimal           `json:"amount"`
+	UpdateAmountCents       bool                      `json:"update_amount_cents"`
+	AmountCents             int64                     `json:"amount_cents"`
 	UpdateTransactionMethod bool                      `json:"update_transaction_method"`
 	TransactionMethod       PaymentsTransactionMethod `json:"transaction_method"`
 	UpdateExternalReference bool                      `json:"update_external_reference"`
@@ -850,8 +849,8 @@ type UpdatePaymentParams struct {
 // Updates a payment and returns the updated record
 func (q *Queries) UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (PaymentsPayment, error) {
 	row := q.db.QueryRow(ctx, updatePayment,
-		arg.UpdateAmount,
-		arg.Amount,
+		arg.UpdateAmountCents,
+		arg.AmountCents,
 		arg.UpdateTransactionMethod,
 		arg.TransactionMethod,
 		arg.UpdateExternalReference,
@@ -864,7 +863,7 @@ func (q *Queries) UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (P
 	err := row.Scan(
 		&i.ID,
 		&i.StudentID,
-		&i.Amount,
+		&i.AmountCents,
 		&i.TransactionMethod,
 		&i.Status,
 		&i.ExternalReference,
@@ -973,7 +972,7 @@ WHERE
   id = $3
   AND status = $4::payments.payment_status
 RETURNING
-  id, student_id, amount, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at
 `
 
 type UpdatePaymentStatusParams struct {
@@ -995,7 +994,7 @@ func (q *Queries) UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStat
 	err := row.Scan(
 		&i.ID,
 		&i.StudentID,
-		&i.Amount,
+		&i.AmountCents,
 		&i.TransactionMethod,
 		&i.Status,
 		&i.ExternalReference,
@@ -1015,7 +1014,7 @@ WHERE
   id = $2
   AND voided_at IS NULL
 RETURNING
-  id, student_id, amount, description, source_type, source_id, created_at, voided_at
+  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at
 `
 
 type VoidChargeParams struct {
@@ -1031,7 +1030,7 @@ func (q *Queries) VoidCharge(ctx context.Context, arg VoidChargeParams) (Payment
 	err := row.Scan(
 		&i.ID,
 		&i.StudentID,
-		&i.Amount,
+		&i.AmountCents,
 		&i.Description,
 		&i.SourceType,
 		&i.SourceID,

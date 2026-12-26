@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/shopspring/decimal"
 )
 
 type PaymentsChargeSource string
@@ -282,18 +281,18 @@ func (ns NullSchedulesLessonStatus) Value() (driver.Value, error) {
 }
 
 type PaymentsBillingProfile struct {
-	ID                       uuid.UUID       `json:"id"`
-	StudentID                uuid.UUID       `json:"student_id"`
-	DefaultRate              decimal.Decimal `json:"default_rate"`
-	PreferredPaymentMethodID pgtype.UUID     `json:"preferred_payment_method_id"`
-	CreatedAt                time.Time       `json:"created_at"`
-	UpdatedAt                time.Time       `json:"updated_at"`
+	ID                       uuid.UUID   `json:"id"`
+	StudentID                uuid.UUID   `json:"student_id"`
+	DefaultRateCents         int64       `json:"default_rate_cents"`
+	PreferredPaymentMethodID pgtype.UUID `json:"preferred_payment_method_id"`
+	CreatedAt                time.Time   `json:"created_at"`
+	UpdatedAt                time.Time   `json:"updated_at"`
 }
 
 type PaymentsCharge struct {
 	ID          uuid.UUID            `json:"id"`
 	StudentID   uuid.UUID            `json:"student_id"`
-	Amount      decimal.Decimal      `json:"amount"`
+	AmountCents int64                `json:"amount_cents"`
 	Description string               `json:"description"`
 	SourceType  PaymentsChargeSource `json:"source_type"`
 	SourceID    string               `json:"source_id"`
@@ -304,7 +303,7 @@ type PaymentsCharge struct {
 type PaymentsPayment struct {
 	ID                uuid.UUID                 `json:"id"`
 	StudentID         uuid.UUID                 `json:"student_id"`
-	Amount            decimal.Decimal           `json:"amount"`
+	AmountCents       int64                     `json:"amount_cents"`
 	TransactionMethod PaymentsTransactionMethod `json:"transaction_method"`
 	Status            PaymentsPaymentStatus     `json:"status"`
 	ExternalReference *string                   `json:"external_reference"`

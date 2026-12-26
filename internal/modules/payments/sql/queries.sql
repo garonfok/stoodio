@@ -1,9 +1,9 @@
 -- name: CreateBillingProfile :one
 -- Inserts a new billing profile and returns the created record
 INSERT INTO
-  payments.billing_profiles (student_id, default_rate)
+  payments.billing_profiles (student_id, default_rate_cents)
 VALUES
-  (sqlc.arg (student_id), sqlc.arg (default_rate))
+  (sqlc.arg (student_id), sqlc.arg (default_rate_cents))
 RETURNING
   *;
 
@@ -60,7 +60,7 @@ RETURNING
 INSERT INTO
   payments.payments (
     student_id,
-    amount,
+    amount_cents,
     transaction_method,
     status,
     external_reference,
@@ -70,7 +70,7 @@ INSERT INTO
 VALUES
   (
     sqlc.arg (student_id),
-    sqlc.arg (amount),
+    sqlc.arg (amount_cents),
     sqlc.arg (transaction_method),
     COALESCE(
       sqlc.narg (status)::payments.payment_status,
@@ -91,7 +91,7 @@ RETURNING
 INSERT INTO
   payments.charges (
     student_id,
-    amount,
+    amount_cents,
     description,
     source_type,
     source_id
@@ -99,7 +99,7 @@ INSERT INTO
 VALUES
   (
     sqlc.arg (student_id),
-    sqlc.arg (amount),
+    sqlc.arg (amount_cents),
     sqlc.arg (description),
     sqlc.arg (source_type),
     sqlc.arg (source_id)
@@ -120,9 +120,9 @@ WHERE
 -- Updates a billing profile and returns the updated record
 UPDATE payments.billing_profiles
 SET
-  default_rate = CASE
-    WHEN sqlc.arg (update_default_rate)::BOOLEAN THEN sqlc.arg (default_rate)::NUMERIC(10, 2)
-    ELSE default_rate
+  default_rate_cents = CASE
+    WHEN sqlc.arg (update_default_rate_cents)::BOOLEAN THEN sqlc.arg (default_rate_cents)::BIGINT
+    ELSE default_rate_cents
   END,
   preferred_payment_method_id = CASE
     WHEN sqlc.arg (update_preferred_payment_method_id)::BOOLEAN THEN sqlc.narg (preferred_payment_method_id)::UUID
@@ -182,9 +182,9 @@ RETURNING
 -- Updates a payment and returns the updated record
 UPDATE payments.payments
 SET
-  amount = CASE
-    WHEN sqlc.arg (update_amount)::BOOLEAN THEN sqlc.arg (amount)::NUMERIC(10, 2)
-    ELSE amount
+  amount_cents = CASE
+    WHEN sqlc.arg (update_amount_cents)::BOOLEAN THEN sqlc.arg (amount_cents)::BIGINT
+    ELSE amount_cents
   END,
   transaction_method = CASE
     WHEN sqlc.arg (update_transaction_method)::BOOLEAN THEN sqlc.arg (transaction_method)::payments.transaction_method
@@ -301,7 +301,7 @@ SELECT
   COALESCE(
     (
       SELECT
-        SUM(c.amount)
+        SUM(c.amount_cents)
       FROM
         payments.charges c
       WHERE
@@ -309,35 +309,35 @@ SELECT
         AND c.voided_at IS NULL
     ),
     0
-  )::NUMERIC AS charged,
+  )::BIGINT AS charged_cents,
   COALESCE(
-    SUM(p.amount) FILTER (
+    SUM(p.amount_cents) FILTER (
       WHERE
         p.status = 'pending'
     ),
     0
-  )::NUMERIC AS pending,
+  )::BIGINT AS pending_cents,
   COALESCE(
-    SUM(p.amount) FILTER (
+    SUM(p.amount_cents) FILTER (
       WHERE
         p.status = 'cleared'
     ),
     0
-  )::NUMERIC AS cleared,
+  )::BIGINT AS cleared_cents,
   COALESCE(
-    SUM(p.amount) FILTER (
+    SUM(p.amount_cents) FILTER (
       WHERE
         p.status = 'bounced'
     ),
     0
-  )::NUMERIC AS bounced,
+  )::BIGINT AS bounced_cents,
   COALESCE(
-    SUM(p.amount) FILTER (
+    SUM(p.amount_cents) FILTER (
       WHERE
         p.status = 'refunded'
     ),
     0
-  )::NUMERIC AS refunded
+  )::BIGINT AS refunded_cents
 FROM
   payments.payments p
 WHERE
@@ -350,7 +350,7 @@ WITH
   charge_totals AS (
     SELECT
       student_id,
-      SUM(amount) AS charged
+      SUM(amount_cents) AS charged_cents
     FROM
       payments.charges
     WHERE
@@ -361,22 +361,22 @@ WITH
   payment_totals AS (
     SELECT
       student_id,
-      SUM(amount) FILTER (
+      SUM(amount_cents) FILTER (
         WHERE
           status = 'pending'
-      ) AS pending,
-      SUM(amount) FILTER (
+      ) AS pending_cents,
+      SUM(amount_cents) FILTER (
         WHERE
           status = 'cleared'
-      ) AS cleared,
-      SUM(amount) FILTER (
+      ) AS cleared_cents,
+      SUM(amount_cents) FILTER (
         WHERE
           status = 'bounced'
-      ) AS bounced,
-      SUM(amount) FILTER (
+      ) AS bounced_cents,
+      SUM(amount_cents) FILTER (
         WHERE
           status = 'refunded'
-      ) AS refunded
+      ) AS refunded_cents
     FROM
       payments.payments
     GROUP BY
@@ -401,11 +401,11 @@ WITH
 SELECT
   s.student_id,
   bp.id AS billing_profile_id,
-  COALESCE(c.charged, 0)::NUMERIC AS charged,
-  COALESCE(p.pending, 0)::NUMERIC AS pending,
-  COALESCE(p.cleared, 0)::NUMERIC AS cleared,
-  COALESCE(p.bounced, 0)::NUMERIC AS bounced,
-  COALESCE(p.refunded, 0)::NUMERIC AS refunded
+  COALESCE(c.charged_cents, 0)::BIGINT AS charged_cents,
+  COALESCE(p.pending_cents, 0)::BIGINT AS pending_cents,
+  COALESCE(p.cleared_cents, 0)::BIGINT AS cleared_cents,
+  COALESCE(p.bounced_cents, 0)::BIGINT AS bounced_cents,
+  COALESCE(p.refunded_cents, 0)::BIGINT AS refunded_cents
 FROM
   student_ids s
   LEFT JOIN payments.billing_profiles bp ON bp.student_id = s.student_id
