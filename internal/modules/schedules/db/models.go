@@ -21,7 +21,6 @@ const (
 	PaymentsChargeSourceLateFee          PaymentsChargeSource = "late_fee"
 	PaymentsChargeSourceMonthlyRetainer  PaymentsChargeSource = "monthly_retainer"
 	PaymentsChargeSourceManualAdjustment PaymentsChargeSource = "manual_adjustment"
-	PaymentsChargeSourceReversal         PaymentsChargeSource = "reversal"
 )
 
 func (e *PaymentsChargeSource) Scan(src interface{}) error {
@@ -292,14 +291,14 @@ type PaymentsBillingProfile struct {
 }
 
 type PaymentsCharge struct {
-	ID               uuid.UUID            `json:"id"`
-	StudentID        uuid.UUID            `json:"student_id"`
-	Amount           decimal.Decimal      `json:"amount"`
-	Description      string               `json:"description"`
-	SourceType       PaymentsChargeSource `json:"source_type"`
-	SourceID         string               `json:"source_id"`
-	ReversesChargeID pgtype.UUID          `json:"reverses_charge_id"`
-	CreatedAt        time.Time            `json:"created_at"`
+	ID          uuid.UUID            `json:"id"`
+	StudentID   uuid.UUID            `json:"student_id"`
+	Amount      decimal.Decimal      `json:"amount"`
+	Description string               `json:"description"`
+	SourceType  PaymentsChargeSource `json:"source_type"`
+	SourceID    string               `json:"source_id"`
+	CreatedAt   time.Time            `json:"created_at"`
+	VoidedAt    *time.Time           `json:"voided_at"`
 }
 
 type PaymentsPayment struct {

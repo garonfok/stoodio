@@ -25,25 +25,25 @@ type Querier interface {
 	CreatePaymentMethodVenmo(ctx context.Context, arg CreatePaymentMethodVenmoParams) (PaymentsPaymentMethodVenmo, error)
 	// Inserts a new Zelle payment method and returns the created record
 	CreatePaymentMethodZelle(ctx context.Context, arg CreatePaymentMethodZelleParams) (PaymentsPaymentMethodZelle, error)
-	// Creates a new charge reversal and returns the created record
-	CreateReversal(ctx context.Context, arg CreateReversalParams) (PaymentsCharge, error)
 	// Removes a billing profile from the database
 	DeleteBillingProfile(ctx context.Context, id uuid.UUID) (int64, error)
 	// Removes a payment method and its details; clears it as the preferred method if needed
 	DeletePaymentMethod(ctx context.Context, id uuid.UUID) (int64, error)
+	// Retrieves the charge for a source that hasn't been voided. There is at most one
+	GetActiveChargeBySource(ctx context.Context, arg GetActiveChargeBySourceParams) (PaymentsCharge, error)
 	// Retrieves a billing profile associated with a student
 	GetBillingProfileByStudent(ctx context.Context, studentID uuid.UUID) (PaymentsBillingProfile, error)
 	// Retrieves a charge by its id
 	GetCharge(ctx context.Context, id uuid.UUID) (PaymentsCharge, error)
-	// Retrieves a charge by its source
-	GetChargeBySource(ctx context.Context, arg GetChargeBySourceParams) (PaymentsCharge, error)
-	// Retrieves the sum of a student's charges and payments by status
+	// Retrieves the sum of a student's charges, leaving out voided ones, and payments
+	// by status
 	GetLedgerTotals(ctx context.Context, studentID uuid.UUID) (GetLedgerTotalsRow, error)
 	// Retrieves a payment by its id
 	GetPayment(ctx context.Context, id uuid.UUID) (PaymentsPayment, error)
-	// Retrieves all charges associated with a student id
+	// Retrieves all charges associated with a student id, including voided ones
 	ListChargesByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsCharge, error)
-	// Sums each student's charges, and their payments by status
+	// Sums each student's charges, leaving out voided ones, and their payments by
+	// status
 	ListLedgerTotals(ctx context.Context) ([]ListLedgerTotalsRow, error)
 	// Retrieves a billing profile's payment methods with their details
 	ListPaymentMethodsByBillingProfile(ctx context.Context, billingProfileID uuid.UUID) ([]ListPaymentMethodsByBillingProfileRow, error)
@@ -53,8 +53,17 @@ type Querier interface {
 	UpdateBillingProfile(ctx context.Context, arg UpdateBillingProfileParams) (PaymentsBillingProfile, error)
 	// Updates a payment and returns the updated record
 	UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (PaymentsPayment, error)
+	// Replaces a Paypal payment method's handle and returns the updated record
+	UpdatePaymentMethodPaypal(ctx context.Context, arg UpdatePaymentMethodPaypalParams) (PaymentsPaymentMethodPaypal, error)
+	// Replaces a Venmo payment method's username and returns the updated record
+	UpdatePaymentMethodVenmo(ctx context.Context, arg UpdatePaymentMethodVenmoParams) (PaymentsPaymentMethodVenmo, error)
+	// Replaces a Zelle payment method's details and returns the updated record
+	UpdatePaymentMethodZelle(ctx context.Context, arg UpdatePaymentMethodZelleParams) (PaymentsPaymentMethodZelle, error)
 	// Updates a payment status and returns the updated record
 	UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStatusParams) (PaymentsPayment, error)
+	// Voids a charge and returns the updated record. Returns no rows if it doesn't
+	// exist or is already voided
+	VoidCharge(ctx context.Context, arg VoidChargeParams) (PaymentsCharge, error)
 }
 
 var _ Querier = (*Queries)(nil)

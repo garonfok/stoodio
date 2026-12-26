@@ -81,7 +81,7 @@ VALUES
       sqlc.narg (received_at)::TIMESTAMPTZ,
       CURRENT_TIMESTAMP
     ),
-    sqlc.arg(settled_at)
+    sqlc.narg (settled_at)
   )
 RETURNING
   *;
@@ -103,40 +103,6 @@ VALUES
     sqlc.arg (description),
     sqlc.arg (source_type),
     sqlc.arg (source_id)
-  )
-RETURNING
-  *;
-
--- name: CreateReversal :one
--- Creates a new charge reversal and returns the created record
-INSERT INTO
-  payments.charges (
-    student_id,
-    amount,
-    description,
-    source_type,
-    source_id,
-    reverses_charge_id
-  )
-SELECT
-  c.student_id,
-  c.amount * -1,
-  sqlc.arg (description),
-  'reversal',
-  c.id::TEXT,
-  c.id
-FROM
-  payments.charges c
-WHERE
-  c.id = sqlc.arg (charge_id)::UUID
-  AND c.reverses_charge_id IS NULL
-  AND NOT EXISTS (
-    SELECT
-      1
-    FROM
-      payments.charges r
-    WHERE
-      r.reverses_charge_id = c.id
   )
 RETURNING
   *;
@@ -164,6 +130,51 @@ SET
   END
 WHERE
   id = sqlc.arg (id)
+RETURNING
+  *;
+
+-- name: VoidCharge :one
+-- Voids a charge and returns the updated record. Returns no rows if it doesn't
+-- exist or is already voided
+UPDATE payments.charges
+SET
+  voided_at = sqlc.arg (voided_at)::TIMESTAMPTZ
+WHERE
+  id = sqlc.arg (id)
+  AND voided_at IS NULL
+RETURNING
+  *;
+
+-- name: UpdatePaymentMethodZelle :one
+-- Replaces a Zelle payment method's details and returns the updated record
+UPDATE payments.payment_method_zelle
+SET
+  recipient_name = sqlc.arg (recipient_name),
+  phone_number = sqlc.narg (phone_number),
+  email = sqlc.narg (email),
+  zelle_tag = sqlc.narg (zelle_tag)
+WHERE
+  payment_method_id = sqlc.arg (payment_method_id)
+RETURNING
+  *;
+
+-- name: UpdatePaymentMethodPaypal :one
+-- Replaces a Paypal payment method's handle and returns the updated record
+UPDATE payments.payment_method_paypal
+SET
+  handle = sqlc.arg (handle)
+WHERE
+  payment_method_id = sqlc.arg (payment_method_id)
+RETURNING
+  *;
+
+-- name: UpdatePaymentMethodVenmo :one
+-- Replaces a Venmo payment method's username and returns the updated record
+UPDATE payments.payment_method_venmo
+SET
+  username = sqlc.arg (username)
+WHERE
+  payment_method_id = sqlc.arg (payment_method_id)
 RETURNING
   *;
 
@@ -211,7 +222,7 @@ SELECT
   m.billing_profile_id,
   m.method,
   m.created_at,
-  COALESCE(bp.preferred_payment_method_id = m.id, FALSE) AS is_preferred,
+  COALESCE(bp.preferred_payment_method_id = m.id, FALSE)::BOOLEAN AS is_preferred,
   z.recipient_name AS zelle_recipient_name,
   z.phone_number AS zelle_phone_number,
   z.email AS zelle_email,
@@ -260,18 +271,19 @@ FROM
 WHERE
   id = sqlc.arg (id);
 
--- name: GetChargeBySource :one
--- Retrieves a charge by its source
+-- name: GetActiveChargeBySource :one
+-- Retrieves the charge for a source that hasn't been voided. There is at most one
 SELECT
   *
 FROM
   payments.charges
 WHERE
-  source_type = sqlc.arg (source_type)::payments.charge_source
-  AND source_id = sqlc.arg (source_id);
+  source_type = sqlc.arg (source_type)
+  AND source_id = sqlc.arg (source_id)
+  AND voided_at IS NULL;
 
 -- name: ListChargesByStudent :many
--- Retrieves all charges associated with a student id
+-- Retrieves all charges associated with a student id, including voided ones
 SELECT
   *
 FROM
@@ -283,7 +295,8 @@ ORDER BY
   id DESC;
 
 -- name: GetLedgerTotals :one
--- Retrieves the sum of a student's charges and payments by status
+-- Retrieves the sum of a student's charges, leaving out voided ones, and payments
+-- by status
 SELECT
   COALESCE(
     (
@@ -293,6 +306,7 @@ SELECT
         payments.charges c
       WHERE
         c.student_id = sqlc.arg (student_id)
+        AND c.voided_at IS NULL
     ),
     0
   )::NUMERIC AS charged,
@@ -330,7 +344,8 @@ WHERE
   p.student_id = sqlc.arg (student_id);
 
 -- name: ListLedgerTotals :many
--- Sums each student's charges, and their payments by status
+-- Sums each student's charges, leaving out voided ones, and their payments by
+-- status
 WITH
   charge_totals AS (
     SELECT
@@ -338,6 +353,8 @@ WITH
       SUM(amount) AS charged
     FROM
       payments.charges
+    WHERE
+      voided_at IS NULL
     GROUP BY
       student_id
   ),
