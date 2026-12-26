@@ -85,7 +85,7 @@ type CreateScheduleInput struct {
 	DayOfWeek         DayOfWeek
 	StartTime         time.Time
 	Timezone          string
-	DurationMins      *int32
+	DurationMins      *int32 // nil means 60
 	Format            LessonFormat
 	DefaultOnlineLink *string
 	DefaultAddress    *Address
@@ -140,7 +140,6 @@ type CreateGeneratedLessonInput struct {
 
 type UpdateLessonInput struct {
 	ID            int64
-	ScheduleID    optional.Optional[int64]
 	ScheduledDate optional.Optional[time.Time]
 	DurationMins  optional.Optional[int32]
 	Status        optional.Optional[LessonStatus]
@@ -148,20 +147,9 @@ type UpdateLessonInput struct {
 	Format        optional.Optional[LessonFormat]
 }
 
-type SetOnlineLinkInput struct {
-	OwnerID int64
-	Link    string
-}
-
-type UpdateAddressInput struct {
-	OwnerID            int64
-	Name               optional.Optional[string]
-	Line1              optional.Optional[string]
-	Line2              optional.Optional[string]
-	Locality           optional.Optional[string]
-	AdministrativeArea optional.Optional[string]
-	PostalCode         optional.Optional[string]
-}
+// ---------------------------------------------------------------------------
+// HTTP requests and responses (handler only)
+// ---------------------------------------------------------------------------
 
 type AddressBody struct {
 	Name               *string `json:"name"`
@@ -170,15 +158,6 @@ type AddressBody struct {
 	Locality           string  `json:"locality"`
 	AdministrativeArea string  `json:"administrative_area"`
 	PostalCode         *string `json:"postal_code"`
-}
-
-type PatchAddressRequest struct {
-	Name               optional.Optional[string] `json:"name"`
-	Line1              optional.Optional[string] `json:"line_1"`
-	Line2              optional.Optional[string] `json:"line_2"`
-	Locality           optional.Optional[string] `json:"locality"`
-	AdministrativeArea optional.Optional[string] `json:"administrative_area"`
-	PostalCode         optional.Optional[string] `json:"postal_code"`
 }
 
 type SetOnlineLinkRequest struct {
@@ -227,14 +206,6 @@ type CreateLessonRequest struct {
 	Format        LessonFormat  `json:"lesson_format"`
 	OnlineLink    *string       `json:"online_link"`
 	Address       *AddressBody  `json:"address"`
-}
-
-type PatchLessonRequest struct {
-	ScheduleID    optional.Optional[int64]        `json:"schedule_id"`
-	ScheduledDate optional.Optional[time.Time]    `json:"scheduled_date"`
-	Status        optional.Optional[LessonStatus] `json:"status"`
-	Notes         optional.Optional[string]       `json:"notes"`
-	Format        optional.Optional[LessonFormat] `json:"lesson_format"`
 }
 
 type LessonResponse struct {

@@ -2,6 +2,7 @@ package students
 
 import (
 	"api/internal/platform/optional"
+	"cmp"
 	"errors"
 	"fmt"
 	"net/mail"
@@ -15,6 +16,8 @@ const (
 	maxInstrumentLen = 100
 	maxEmailLen      = 254
 )
+
+var errNoFields = errors.New("request must set at least one field")
 
 var phonePattern = regexp.MustCompile(`^\+[1-9]\d{1,14}$`)
 
@@ -41,30 +44,29 @@ func checkNullable(field string, value *string, max int) error {
 	return nil
 }
 
-func checkEmail(field string, value *string) error {
-	if err := checkNullable(field, value, maxEmailLen); err != nil {
-		return err
-	}
+func checkEmail(value *string) error {
 	if value == nil {
 		return nil
+	}
+	if err := checkNullable("email", value, maxEmailLen); err != nil {
+		return err
 	}
 	parsed, err := mail.ParseAddress(*value)
 	if err != nil || parsed.Address != *value {
-		return fmt.Errorf("%s must be a valid email", field)
+		return errors.New("email must be a valid email")
 	}
 	return nil
 }
 
-func checkPhone(field string, value *string) error {
-	if value == nil {
-		return nil
-	}
-	if !phonePattern.MatchString(*value) {
-		return fmt.Errorf("%s must be in E.164 format, e.g. +14155550119", field)
+func checkPhone(value *string) error {
+	if value != nil && !phonePattern.MatchString(*value) {
+		return errors.New("phone_number must be in E.164 format, e.g. +14155550119")
 	}
 	return nil
 }
 
+// checkRequiredOptional is for updating a required field: it can be left out,
+// but not cleared
 func checkRequiredOptional(field string, o optional.Optional[string], max int) error {
 	if !o.IsSet {
 		return nil
@@ -75,93 +77,58 @@ func checkRequiredOptional(field string, o optional.Optional[string], max int) e
 	return checkRequired(field, *o.Value, max)
 }
 
-func checkNullableOptional(field string, o optional.Optional[string], max int) error {
-	if !o.IsSet {
-		return nil
-	}
-	return checkNullable(field, o.Value, max)
-}
+// cmp.Or returns the first error, or nil if there are none
 
 func (r CreateStudentRequest) Validate() error {
-	if err := checkRequired("first_name", r.FirstName, maxNameLen); err != nil {
-		return err
-	}
-	if err := checkRequired("instrument", r.Instrument, maxInstrumentLen); err != nil {
-		return err
-	}
-	if err := checkNullable("last_name", r.LastName, maxNameLen); err != nil {
-		return err
-	}
-	return checkEmail("email", r.Email)
-}
-
-func (r CreateParentRequest) Validate() error {
-	if err := checkRequired("first_name", r.FirstName, maxNameLen); err != nil {
-		return err
-	}
-	if err := checkNullable("last_name", r.LastName, maxNameLen); err != nil {
-		return err
-	}
-	if err := checkEmail("email", r.Email); err != nil {
-		return err
-	}
-	if err := checkPhone("phone_number", r.PhoneNumber); err != nil {
-		return err
-	}
-
-	if r.Email == nil && r.PhoneNumber == nil {
-		return errors.New("a parent must have an email or a phone_number")
-	}
-	return nil
-}
-
-func (r CreateStudentStatusRequest) Validate() error {
-	if r.IsActive == nil {
-		return errors.New("is_active is required")
-	}
-	return nil
+	return cmp.Or(
+		checkRequired("first_name", r.FirstName, maxNameLen),
+		checkRequired("instrument", r.Instrument, maxInstrumentLen),
+		checkNullable("last_name", r.LastName, maxNameLen),
+		checkEmail(r.Email),
+	)
 }
 
 func (r PatchStudentRequest) Validate() error {
-	if !r.FirstName.IsSet && !r.LastName.IsSet && !r.Instrument.IsSet && !r.Email.IsSet {
-		return errors.New("request must set at least one field")
+	if r == (PatchStudentRequest{}) {
+		return errNoFields
 	}
-	if err := checkRequiredOptional("first_name", r.FirstName, maxNameLen); err != nil {
-		return err
+	return cmp.Or(
+		checkRequiredOptional("first_name", r.FirstName, maxNameLen),
+		checkRequiredOptional("instrument", r.Instrument, maxInstrumentLen),
+		checkNullable("last_name", r.LastName.Value, maxNameLen),
+		checkEmail(r.Email.Value),
+	)
+}
+
+func (r CreateParentRequest) Validate() error {
+	var noContact error
+	if r.Email == nil && r.PhoneNumber == nil {
+		noContact = errors.New("a parent must have an email or a phone_number")
 	}
-	if err := checkRequiredOptional("instrument", r.Instrument, maxInstrumentLen); err != nil {
-		return err
-	}
-	if err := checkNullableOptional("last_name", r.LastName, maxNameLen); err != nil {
-		return err
-	}
-	if r.Email.IsSet {
-		if err := checkEmail("email", r.Email.Value); err != nil {
-			return err
-		}
-	}
-	return nil
+	return cmp.Or(
+		checkRequired("first_name", r.FirstName, maxNameLen),
+		checkNullable("last_name", r.LastName, maxNameLen),
+		checkEmail(r.Email),
+		checkPhone(r.PhoneNumber),
+		noContact,
+	)
 }
 
 func (r PatchParentRequest) Validate() error {
-	if !r.FirstName.IsSet && !r.LastName.IsSet && !r.Email.IsSet && !r.PhoneNumber.IsSet {
-		return errors.New("request must set at least one field")
+	if r == (PatchParentRequest{}) {
+		return errNoFields
 	}
-	if err := checkRequiredOptional("first_name", r.FirstName, maxNameLen); err != nil {
-		return err
-	}
-	if err := checkNullableOptional("last_name", r.LastName, maxNameLen); err != nil {
-		return err
-	}
-	if r.Email.IsSet {
-		if err := checkEmail("email", r.Email.Value); err != nil {
-			return err
-		}
-	}
-	if r.PhoneNumber.IsSet {
-		if err := checkPhone("phone_number", r.PhoneNumber.Value); err != nil {
-			return err
-		}
+	return cmp.Or(
+		checkRequiredOptional("first_name", r.FirstName, maxNameLen),
+		checkNullable("last_name", r.LastName.Value, maxNameLen),
+		checkEmail(r.Email.Value),
+		checkPhone(r.PhoneNumber.Value),
+	)
+}
+
+func (r SetStatusRequest) Validate() error {
+	if r.IsActive == nil {
+		return errors.New("is_active is required")
 	}
 	return nil
 }

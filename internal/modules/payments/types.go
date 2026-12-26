@@ -71,7 +71,6 @@ type ZelleDetails struct {
 // mistake, which is different from giving the money back (refunded)
 type Payment struct {
 	ID                uuid.UUID
-	IdempotencyKey    uuid.UUID
 	StudentID         uuid.UUID
 	AmountCents       int64
 	Method            TransactionMethod
@@ -108,9 +107,8 @@ type LedgerTotals struct {
 }
 
 type StudentLedgerTotals struct {
-	StudentID        uuid.UUID
-	BillingProfileID *uuid.UUID // nil if the student has no billing profile
-	Totals           LedgerTotals
+	StudentID uuid.UUID
+	Totals    LedgerTotals
 }
 
 type CreateBillingProfileInput struct {
@@ -129,9 +127,9 @@ type CreatePaymentInput struct {
 	StudentID         uuid.UUID
 	AmountCents       int64
 	Method            TransactionMethod
-	Status            *PaymentStatus // nil means pending
+	Status            PaymentStatus
 	ExternalReference *string
-	ReceivedAt        *time.Time // nil means now
+	ReceivedAt        time.Time
 	SettledAt         *time.Time
 }
 

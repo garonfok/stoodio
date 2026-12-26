@@ -1,6 +1,7 @@
 package payments
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,21 +10,36 @@ import (
 	"github.com/google/uuid"
 )
 
+var errNoFields = errors.New("request must set at least one field")
+
+// cmp.Or returns the first error, or nil if there are none
+
 func (r CreateBillingProfileRequest) Validate() error {
-	if r.StudentID == uuid.Nil {
-		return errors.New("student_id is required")
-	}
-	return checkRate("default_rate_cents", r.DefaultRateCents)
+	return cmp.Or(
+		checkStudentID(r.StudentID),
+		checkRate("default_rate_cents", r.DefaultRateCents),
+	)
 }
 
 func (r PatchBillingProfileRequest) Validate() error {
-	if !r.DefaultRateCents.IsSet && !r.PreferredPaymentMethodID.IsSet {
-		return errors.New("request must set at least one field")
+	if r == (PatchBillingProfileRequest{}) {
+		return errNoFields
 	}
 	if r.DefaultRateCents.IsSet {
 		return checkRate("default_rate_cents", r.DefaultRateCents.Value)
 	}
 	return nil
+}
+
+func (r AddPaymentMethodRequest) Validate() error {
+	return cmp.Or(
+		checkTransactionMethod(r.Method),
+		checkMethodDetails(r.Zelle, r.PaypalHandle, r.VenmoUsername),
+	)
+}
+
+func (r UpdatePaymentMethodRequest) Validate() error {
+	return checkMethodDetails(r.Zelle, r.PaypalHandle, r.VenmoUsername)
 }
 
 func (z ZelleBody) Validate() error {
@@ -33,85 +49,70 @@ func (z ZelleBody) Validate() error {
 	if countSet(z.PhoneNumber != nil, z.Email != nil, z.Tag != nil) != 1 {
 		return errors.New("zelle needs exactly one of phone_number, email or tag")
 	}
-	if err := checkNotBlank("phone_number", z.PhoneNumber); err != nil {
-		return err
-	}
-	if err := checkNotBlank("email", z.Email); err != nil {
-		return err
-	}
-	return checkNotBlank("tag", z.Tag)
-}
-
-func (r AddPaymentMethodRequest) Validate() error {
-	if _, err := toDBTransactionMethod(r.Method); err != nil {
-		return err
-	}
-	return checkMethodDetails(r.Zelle, r.PaypalHandle, r.VenmoUsername)
-}
-
-func (r UpdatePaymentMethodRequest) Validate() error {
-	return checkMethodDetails(r.Zelle, r.PaypalHandle, r.VenmoUsername)
+	return cmp.Or(
+		checkNotBlank("phone_number", z.PhoneNumber),
+		checkNotBlank("email", z.Email),
+		checkNotBlank("tag", z.Tag),
+	)
 }
 
 func (r RecordPaymentRequest) Validate() error {
-	if r.StudentID == uuid.Nil {
-		return errors.New("student_id is required")
-	}
-	if r.AmountCents <= 0 {
-		return errors.New("amount_cents must be greater than 0")
-	}
-	if _, err := toDBTransactionMethod(r.Method); err != nil {
-		return err
-	}
+	var badStatus error
 	if r.Status != nil && *r.Status != PSPending && *r.Status != PSCleared {
-		return errors.New("status must be pending or cleared")
+		badStatus = errors.New("status must be pending or cleared")
 	}
-	return checkNotBlank("external_reference", r.ExternalReference)
+	return cmp.Or(
+		checkStudentID(r.StudentID),
+		checkAmount(r.AmountCents),
+		checkTransactionMethod(r.Method),
+		badStatus,
+		checkNotBlank("external_reference", r.ExternalReference),
+	)
 }
 
 func (r PatchPaymentRequest) Validate() error {
-	if !r.AmountCents.IsSet && !r.Method.IsSet && !r.ExternalReference.IsSet && !r.ReceivedAt.IsSet {
-		return errors.New("request must set at least one field")
+	if r == (PatchPaymentRequest{}) {
+		return errNoFields
 	}
-	if r.AmountCents.IsSet && r.AmountCents.ValueOr(0) <= 0 {
-		return errors.New("amount_cents must be greater than 0")
+	var noReceivedAt error
+	if r.ReceivedAt.IsSet && r.ReceivedAt.Value == nil {
+		noReceivedAt = errors.New("received_at must not be null")
 	}
-	if r.Method.IsSet {
-		if _, err := toDBTransactionMethod(r.Method.ValueOr("")); err != nil {
-			return err
-		}
-	}
-	if r.ReceivedAt.IsSet && !r.ReceivedAt.IsPresent() {
-		return errors.New("received_at must not be null")
-	}
-	return checkNotBlank("external_reference", r.ExternalReference.Value)
+	return cmp.Or(
+		r.AmountCents.Check(checkAmount),
+		r.Method.Check(checkTransactionMethod),
+		noReceivedAt,
+		checkNotBlank("external_reference", r.ExternalReference.Value),
+	)
 }
 
 func (r AddChargeRequest) Validate() error {
-	if r.StudentID == uuid.Nil {
+	return cmp.Or(
+		checkStudentID(r.StudentID),
+		checkAmount(r.AmountCents),
+		checkDescription(r.Description),
+		checkChargeSource(r.SourceType),
+		checkChargeDate(r.ChargeDate),
+	)
+}
+
+func (r ReplaceChargeRequest) Validate() error {
+	return cmp.Or(
+		checkRate("amount_cents", r.AmountCents),
+		checkDescription(r.Description),
+	)
+}
+
+func checkStudentID(id uuid.UUID) error {
+	if id == uuid.Nil {
 		return errors.New("student_id is required")
-	}
-	if r.AmountCents <= 0 {
-		return errors.New("amount_cents must be greater than 0")
-	}
-	if strings.TrimSpace(r.Description) == "" {
-		return errors.New("description is required")
-	}
-	if _, err := toDBChargeSource(r.SourceType); err != nil {
-		return err
-	}
-	if _, err := time.Parse(time.DateOnly, r.ChargeDate); err != nil {
-		return errors.New("charge_date must look like 2027-03-31")
 	}
 	return nil
 }
 
-func (r ReplaceChargeRequest) Validate() error {
-	if err := checkRate("amount_cents", r.AmountCents); err != nil {
-		return err
-	}
-	if strings.TrimSpace(r.Description) == "" {
-		return errors.New("description is required")
+func checkAmount(cents int64) error {
+	if cents <= 0 {
+		return errors.New("amount_cents must be greater than 0")
 	}
 	return nil
 }
@@ -127,16 +128,48 @@ func checkRate(field string, cents *int64) error {
 	return nil
 }
 
+func checkDescription(description string) error {
+	if strings.TrimSpace(description) == "" {
+		return errors.New("description is required")
+	}
+	return nil
+}
+
+func checkChargeDate(date string) error {
+	if _, err := time.Parse(time.DateOnly, date); err != nil {
+		return errors.New("charge_date must look like 2027-03-31")
+	}
+	return nil
+}
+
+func checkTransactionMethod(method TransactionMethod) error {
+	switch method {
+	case TMCash, TMCheck, TMZelle, TMPaypal, TMVenmo:
+		return nil
+	default:
+		return fmt.Errorf("unknown payment method: %q", method)
+	}
+}
+
+func checkChargeSource(source ChargeSource) error {
+	switch source {
+	case CSLesson, CSLateFee, CSMonthlyRetainer, CSManualAdjustment:
+		return nil
+	default:
+		return fmt.Errorf("unknown charge source: %q", source)
+	}
+}
+
 func checkMethodDetails(zelle *ZelleBody, paypalHandle *string, venmoUsername *string) error {
 	if zelle != nil {
 		if err := zelle.Validate(); err != nil {
 			return err
 		}
 	}
-	if err := checkNotBlank("paypal_handle", paypalHandle); err != nil {
-		return err
-	}
-	return checkNotBlank("venmo_username", venmoUsername)
+	return cmp.Or(
+		checkNotBlank("paypal_handle", paypalHandle),
+		checkNotBlank("venmo_username", venmoUsername),
+	)
 }
 
 func checkNotBlank(field string, value *string) error {

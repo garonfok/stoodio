@@ -12,30 +12,17 @@ import (
 )
 
 type Querier interface {
-	// Inserts a new default address and returns the created record
-	CreateDefaultAddress(ctx context.Context, arg CreateDefaultAddressParams) (SchedulesDefaultAddress, error)
-	// Inserts a new default online link and returns the created record
-	CreateDefaultOnlineMeetingLink(ctx context.Context, arg CreateDefaultOnlineMeetingLinkParams) (SchedulesDefaultOnlineLink, error)
-	// Inserts a lesson generated from a schedule and returns the created record.
+	// Inserts a lesson generated from a schedule and returns its id.
 	// Returns no rows if the schedule already has a lesson for that date
-	CreateGeneratedLesson(ctx context.Context, arg CreateGeneratedLessonParams) (SchedulesLessonOccurrence, error)
-	// Inserts a new lesson occurrence and returns the created record
-	CreateLesson(ctx context.Context, arg CreateLessonParams) (SchedulesLessonOccurrence, error)
-	// Inserts a new address and returns the created record
-	CreateLessonAddress(ctx context.Context, arg CreateLessonAddressParams) (SchedulesLessonAddress, error)
-	// Inserts a new online link and returns the created record
-	CreateLessonOnlineMeetingLink(ctx context.Context, arg CreateLessonOnlineMeetingLinkParams) (SchedulesLessonOnlineLink, error)
-	// Inserts a new schedule and returns the created record
-	CreateSchedule(ctx context.Context, arg CreateScheduleParams) (SchedulesLessonSchedule, error)
-	// Removes a lesson from the database
-	DeleteLesson(ctx context.Context, id int64) (int64, error)
+	CreateGeneratedLesson(ctx context.Context, arg CreateGeneratedLessonParams) (int64, error)
+	// Inserts a new lesson occurrence and returns its id
+	CreateLesson(ctx context.Context, arg CreateLessonParams) (int64, error)
+	// Inserts a new schedule and returns its id
+	CreateSchedule(ctx context.Context, arg CreateScheduleParams) (int64, error)
 	// Removes a schedule from the database
 	DeleteSchedule(ctx context.Context, id int64) (int64, error)
 	// Retrieves a lesson by its id with its online link and address
 	GetLesson(ctx context.Context, id int64) (SchedulesLessonDetail, error)
-	// Retrieves a lesson and locks it until the transaction ends, so its status
-	// can't change between the service checking it and updating it
-	GetLessonForUpdate(ctx context.Context, id int64) (SchedulesLessonOccurrence, error)
 	// Retrieves a recurring lesson schedule with the default location
 	GetSchedule(ctx context.Context, id int64) (GetScheduleRow, error)
 	// Retrieves the next scheduled lesson after a given time
@@ -53,29 +40,33 @@ type Querier interface {
 	ListLessonsByStudent(ctx context.Context, studentID uuid.UUID) ([]SchedulesLessonDetail, error)
 	// Retrieves a student's recurring lesson schedules with the default location
 	ListSchedulesByStudent(ctx context.Context, studentID uuid.UUID) ([]ListSchedulesByStudentRow, error)
+	// Locks a lesson until the transaction ends and returns its status, so the
+	// status can't change between the service checking it and updating it
+	LockLesson(ctx context.Context, id int64) (SchedulesLessonStatus, error)
 	// Locks a schedule until the transaction ends, so two changes to the same
 	// schedule can't both move its lessons
 	LockSchedule(ctx context.Context, id int64) (int64, error)
-	// Updates a schedule's default address and returns the updated record
-	UpdateDefaultAddress(ctx context.Context, arg UpdateDefaultAddressParams) (SchedulesDefaultAddress, error)
-	// Updates a default online meeting link and returns the updated record
-	UpdateDefaultOnlineMeetingLink(ctx context.Context, arg UpdateDefaultOnlineMeetingLinkParams) (SchedulesDefaultOnlineLink, error)
+	// Adds a schedule's default address, or replaces all of it if there already is one
+	SetDefaultAddress(ctx context.Context, arg SetDefaultAddressParams) error
+	// Adds a schedule's default online link, or replaces it if there already is one
+	SetDefaultOnlineLink(ctx context.Context, arg SetDefaultOnlineLinkParams) error
+	// Adds a lesson's address, or replaces all of it if there already is one
+	SetLessonAddress(ctx context.Context, arg SetLessonAddressParams) error
+	// Adds a lesson's online link, or replaces it if there already is one
+	SetLessonOnlineLink(ctx context.Context, arg SetLessonOnlineLinkParams) error
 	// Moves a generated lesson to a new slot, time, timezone, length and format
 	UpdateGeneratedLesson(ctx context.Context, arg UpdateGeneratedLessonParams) error
-	// Updates a lesson occurrence and returns the updated record
-	UpdateLesson(ctx context.Context, arg UpdateLessonParams) (SchedulesLessonOccurrence, error)
-	// Updates a lesson's address and returns the updated record
-	UpdateLessonAddress(ctx context.Context, arg UpdateLessonAddressParams) (SchedulesLessonAddress, error)
-	// Updates an online meeting link and returns the updated record
-	UpdateLessonOnlineMeetingLink(ctx context.Context, arg UpdateLessonOnlineMeetingLinkParams) (SchedulesLessonOnlineLink, error)
+	// Updates a lesson. Null leaves a field as it is, except for notes, which can be
+	// cleared
+	UpdateLesson(ctx context.Context, arg UpdateLessonParams) error
 	// Changes the status of a schedule's lessons from a given time onwards, for
 	// lessons that currently have from_status
 	UpdateLessonStatusBySchedule(ctx context.Context, arg UpdateLessonStatusByScheduleParams) (int64, error)
 	// Changes the status of a student's lessons from a given time onwards, for
 	// lessons that currently have from_status
 	UpdateLessonStatusByStudent(ctx context.Context, arg UpdateLessonStatusByStudentParams) (int64, error)
-	// Updates a schedule and returns the updated record
-	UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) (SchedulesLessonSchedule, error)
+	// Updates a schedule. Null leaves a field as it is
+	UpdateSchedule(ctx context.Context, arg UpdateScheduleParams) error
 }
 
 var _ Querier = (*Queries)(nil)

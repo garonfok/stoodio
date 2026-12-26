@@ -10,14 +10,15 @@ import (
 
 type Service interface {
 	CreateStudent(ctx context.Context, input CreateStudentInput) (Student, error)
-	SetStudentStatus(ctx context.Context, input CreateStudentStatusInput) (StudentStatus, error)
-	AddParent(ctx context.Context, input CreateParentInput) (Parent, error)
 	GetStudents(ctx context.Context) ([]Student, error)
 	GetStudent(ctx context.Context, id uuid.UUID) (Student, error)
-	PatchStudent(ctx context.Context, input UpdateStudentInput) (Student, error)
-	PatchParent(ctx context.Context, input UpdateParentInput) (Parent, error)
-	DeleteStudent(ctx context.Context, id uuid.UUID) (DeletedStudent, error)
-	DeleteParent(ctx context.Context, input DeleteParentInput) error
+	PatchStudent(ctx context.Context, id uuid.UUID, input UpdateStudentInput) (Student, error)
+	SetStudentStatus(ctx context.Context, id uuid.UUID, isActive bool) (StudentStatus, error)
+	DeleteStudent(ctx context.Context, id uuid.UUID) error
+
+	AddParent(ctx context.Context, studentId uuid.UUID, input CreateParentInput) (Parent, error)
+	PatchParent(ctx context.Context, id uuid.UUID, input UpdateParentInput) (Parent, error)
+	DeleteParent(ctx context.Context, studentId uuid.UUID, parentId uuid.UUID) error
 
 	// Used by other modules
 	StudentExists(ctx context.Context, id uuid.UUID) (bool, error)
@@ -30,70 +31,21 @@ type service struct {
 }
 
 func NewService(repo Repository, uow database.UnitOfWork) Service {
-	return &service{
-		repo: repo,
-		uow:  uow,
-	}
+	return &service{repo: repo, uow: uow}
 }
 
 // CreateStudent also gives the student their first status: active
 func (s *service) CreateStudent(ctx context.Context, input CreateStudentInput) (Student, error) {
-	var student Student
-	err := s.uow.Do(ctx, func(ctx context.Context) error {
-		var err error
-		student, err = s.repo.CreateStudent(ctx, input)
+	return database.InTx(ctx, s.uow, func(ctx context.Context) (Student, error) {
+		id, err := s.repo.CreateStudent(ctx, input)
 		if err != nil {
-			return err
+			return Student{}, err
 		}
-
-		status, err := s.repo.CreateStudentStatus(ctx, CreateStudentStatusInput{StudentID: student.Id, IsActive: true})
-		if err != nil {
-			return err
+		if _, err := s.repo.CreateStudentStatus(ctx, id, true); err != nil {
+			return Student{}, err
 		}
-		student.IsActive = status.IsActive
-		return nil
+		return s.GetStudent(ctx, id)
 	})
-	if err != nil {
-		return Student{}, err
-	}
-	return student, nil
-}
-
-func (s *service) SetStudentStatus(ctx context.Context, input CreateStudentStatusInput) (StudentStatus, error) {
-	var status StudentStatus
-	err := s.uow.Do(ctx, func(ctx context.Context) error {
-		if _, err := s.repo.GetStudent(ctx, input.StudentID); err != nil {
-			return err
-		}
-
-		var err error
-		status, err = s.repo.CreateStudentStatus(ctx, input)
-		return err
-	})
-	if err != nil {
-		return StudentStatus{}, err
-	}
-	return status, nil
-}
-
-func (s *service) AddParent(ctx context.Context, input CreateParentInput) (Parent, error) {
-	var parent Parent
-	err := s.uow.Do(ctx, func(ctx context.Context) error {
-		if _, err := s.repo.GetStudent(ctx, input.StudentId); err != nil {
-			return err
-		}
-
-		var err error
-		parent, err = s.repo.CreateParent(ctx, input)
-		if err != nil {
-			return err
-		}
-		return s.repo.CreateStudentParent(ctx, input.StudentId, parent.Id)
-	})
-	if err != nil {
-		return Parent{}, err
-	}
-	return parent, nil
 }
 
 func (s *service) GetStudents(ctx context.Context) ([]Student, error) {
@@ -105,28 +57,47 @@ func (s *service) GetStudent(ctx context.Context, id uuid.UUID) (Student, error)
 	if err != nil {
 		return Student{}, err
 	}
-
 	student.Parents, err = s.repo.GetParentsByStudentId(ctx, id)
-	if err != nil {
+	return student, err
+}
+
+func (s *service) PatchStudent(ctx context.Context, id uuid.UUID, input UpdateStudentInput) (Student, error) {
+	if err := s.repo.UpdateStudent(ctx, id, input); err != nil {
 		return Student{}, err
 	}
-	return student, nil
+	return s.GetStudent(ctx, id)
 }
 
-func (s *service) PatchStudent(ctx context.Context, input UpdateStudentInput) (Student, error) {
-	return s.repo.UpdateStudent(ctx, input)
+func (s *service) SetStudentStatus(ctx context.Context, id uuid.UUID, isActive bool) (StudentStatus, error) {
+	if _, err := s.repo.GetStudent(ctx, id); err != nil {
+		return StudentStatus{}, err
+	}
+	return s.repo.CreateStudentStatus(ctx, id, isActive)
 }
 
-func (s *service) PatchParent(ctx context.Context, input UpdateParentInput) (Parent, error) {
-	return s.repo.UpdateParent(ctx, input)
-}
-
-func (s *service) DeleteStudent(ctx context.Context, id uuid.UUID) (DeletedStudent, error) {
+func (s *service) DeleteStudent(ctx context.Context, id uuid.UUID) error {
 	return s.repo.DeleteStudent(ctx, id)
 }
 
-func (s *service) DeleteParent(ctx context.Context, input DeleteParentInput) error {
-	return s.repo.DeleteStudentParent(ctx, input)
+func (s *service) AddParent(ctx context.Context, studentId uuid.UUID, input CreateParentInput) (Parent, error) {
+	return database.InTx(ctx, s.uow, func(ctx context.Context) (Parent, error) {
+		if _, err := s.repo.GetStudent(ctx, studentId); err != nil {
+			return Parent{}, err
+		}
+		parent, err := s.repo.CreateParent(ctx, input)
+		if err != nil {
+			return Parent{}, err
+		}
+		return parent, s.repo.CreateStudentParent(ctx, studentId, parent.ID)
+	})
+}
+
+func (s *service) PatchParent(ctx context.Context, id uuid.UUID, input UpdateParentInput) (Parent, error) {
+	return s.repo.UpdateParent(ctx, id, input)
+}
+
+func (s *service) DeleteParent(ctx context.Context, studentId uuid.UUID, parentId uuid.UUID) error {
+	return s.repo.DeleteStudentParent(ctx, studentId, parentId)
 }
 
 // StudentExists reports whether a student exists and isn't deleted
@@ -148,7 +119,7 @@ func (s *service) ListActiveStudentIDs(ctx context.Context) ([]uuid.UUID, error)
 	ids := []uuid.UUID{}
 	for _, student := range students {
 		if student.IsActive {
-			ids = append(ids, student.Id)
+			ids = append(ids, student.ID)
 		}
 	}
 	return ids, nil

@@ -20,16 +20,16 @@ type Querier interface {
 	CreatePayment(ctx context.Context, arg CreatePaymentParams) (PaymentsPayment, error)
 	// Inserts a new payment method and returns the created record
 	CreatePaymentMethod(ctx context.Context, arg CreatePaymentMethodParams) (PaymentsPaymentMethod, error)
-	// Inserts a new Paypal payment method and returns the created record
-	CreatePaymentMethodPaypal(ctx context.Context, arg CreatePaymentMethodPaypalParams) (PaymentsPaymentMethodPaypal, error)
-	// Inserts a new Venmo payment method and returns the created record
-	CreatePaymentMethodVenmo(ctx context.Context, arg CreatePaymentMethodVenmoParams) (PaymentsPaymentMethodVenmo, error)
-	// Inserts a new Zelle payment method and returns the created record
-	CreatePaymentMethodZelle(ctx context.Context, arg CreatePaymentMethodZelleParams) (PaymentsPaymentMethodZelle, error)
+	// Inserts a new Paypal payment method
+	CreatePaymentMethodPaypal(ctx context.Context, arg CreatePaymentMethodPaypalParams) error
+	// Inserts a new Venmo payment method
+	CreatePaymentMethodVenmo(ctx context.Context, arg CreatePaymentMethodVenmoParams) error
+	// Inserts a new Zelle payment method
+	CreatePaymentMethodZelle(ctx context.Context, arg CreatePaymentMethodZelleParams) error
 	// Removes a billing profile from the database
-	DeleteBillingProfile(ctx context.Context, id uuid.UUID) (int64, error)
+	DeleteBillingProfile(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	// Removes a payment method and its details; clears it as the preferred method if needed
-	DeletePaymentMethod(ctx context.Context, id uuid.UUID) (int64, error)
+	DeletePaymentMethod(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	// Retrieves the charge for a source that hasn't been voided. There is at most one
 	GetActiveChargeBySource(ctx context.Context, arg GetActiveChargeBySourceParams) (PaymentsCharge, error)
 	// Retrieves a billing profile associated with a student
@@ -51,17 +51,18 @@ type Querier interface {
 	ListPaymentMethodsByBillingProfile(ctx context.Context, billingProfileID uuid.UUID) ([]ListPaymentMethodsByBillingProfileRow, error)
 	// Retrieves all payments associated with a student id, including voided ones
 	ListPaymentsByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsPayment, error)
-	// Updates a billing profile and returns the updated record
+	// Updates a billing profile and returns the updated record. Null leaves
+	// the rate as it is
 	UpdateBillingProfile(ctx context.Context, arg UpdateBillingProfileParams) (PaymentsBillingProfile, error)
 	// Updates a payment and returns the updated record. Returns no rows if it
-	// doesn't exist or is voided
+	// doesn't exist or is voided. Null leaves a required field as it is
 	UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (PaymentsPayment, error)
-	// Replaces a Paypal payment method's handle and returns the updated record
-	UpdatePaymentMethodPaypal(ctx context.Context, arg UpdatePaymentMethodPaypalParams) (PaymentsPaymentMethodPaypal, error)
-	// Replaces a Venmo payment method's username and returns the updated record
-	UpdatePaymentMethodVenmo(ctx context.Context, arg UpdatePaymentMethodVenmoParams) (PaymentsPaymentMethodVenmo, error)
-	// Replaces a Zelle payment method's details and returns the updated record
-	UpdatePaymentMethodZelle(ctx context.Context, arg UpdatePaymentMethodZelleParams) (PaymentsPaymentMethodZelle, error)
+	// Replaces a Paypal payment method's handle
+	UpdatePaymentMethodPaypal(ctx context.Context, arg UpdatePaymentMethodPaypalParams) (uuid.UUID, error)
+	// Replaces a Venmo payment method's username
+	UpdatePaymentMethodVenmo(ctx context.Context, arg UpdatePaymentMethodVenmoParams) (uuid.UUID, error)
+	// Replaces a Zelle payment method's details
+	UpdatePaymentMethodZelle(ctx context.Context, arg UpdatePaymentMethodZelleParams) (uuid.UUID, error)
 	// Updates a payment status and returns the updated record
 	UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStatusParams) (PaymentsPayment, error)
 	// Voids a charge and returns the updated record. Returns no rows if it doesn't

@@ -2,35 +2,30 @@ package optional
 
 import "encoding/json"
 
+// Optional tells apart a JSON field that was left out (IsSet is false), one
+// that was null (Value is nil) and one that has a value
 type Optional[T any] struct {
 	Value *T
 	IsSet bool
 }
 
+func Of[T any](value T) Optional[T] {
+	return Optional[T]{Value: &value, IsSet: true}
+}
+
 func (o *Optional[T]) UnmarshalJSON(data []byte) error {
 	o.IsSet = true
+	return json.Unmarshal(data, &o.Value)
+}
 
-	if string(data) == "null" {
-		o.Value = nil
+// Check runs check if the field was sent. It treats null as an empty value
+func (o Optional[T]) Check(check func(T) error) error {
+	if !o.IsSet {
 		return nil
 	}
-
-	var v T
-	if err := json.Unmarshal(data, &v); err != nil {
-		return err
+	var value T
+	if o.Value != nil {
+		value = *o.Value
 	}
-
-	o.Value = &v
-	return nil
-}
-
-func (o Optional[T]) ValueOr(fallback T) T {
-	if o.IsSet && o.Value != nil {
-		return *o.Value
-	}
-	return fallback
-}
-
-func (o Optional[T]) IsPresent() bool {
-	return o.IsSet && o.Value != nil
+	return check(value)
 }

@@ -116,15 +116,9 @@ VALUES
     $2,
     $3,
     $4,
-    COALESCE(
-      $5::payments.payment_status,
-      'pending'
-    ),
+    $5,
     $6,
-    COALESCE(
-      $7::TIMESTAMPTZ,
-      CURRENT_TIMESTAMP
-    ),
+    $7,
     $8
   )
 ON CONFLICT (idempotency_key) DO NOTHING
@@ -137,9 +131,9 @@ type CreatePaymentParams struct {
 	StudentID         uuid.UUID                 `json:"student_id"`
 	AmountCents       int64                     `json:"amount_cents"`
 	TransactionMethod PaymentsTransactionMethod `json:"transaction_method"`
-	Status            *PaymentsPaymentStatus    `json:"status"`
+	Status            PaymentsPaymentStatus     `json:"status"`
 	ExternalReference *string                   `json:"external_reference"`
-	ReceivedAt        *time.Time                `json:"received_at"`
+	ReceivedAt        time.Time                 `json:"received_at"`
 	SettledAt         *time.Time                `json:"settled_at"`
 }
 
@@ -201,13 +195,11 @@ func (q *Queries) CreatePaymentMethod(ctx context.Context, arg CreatePaymentMeth
 	return i, err
 }
 
-const createPaymentMethodPaypal = `-- name: CreatePaymentMethodPaypal :one
+const createPaymentMethodPaypal = `-- name: CreatePaymentMethodPaypal :exec
 INSERT INTO
   payments.payment_method_paypal (payment_method_id, handle)
 VALUES
   ($1, $2)
-RETURNING
-  payment_method_id, method, handle
 `
 
 type CreatePaymentMethodPaypalParams struct {
@@ -215,21 +207,17 @@ type CreatePaymentMethodPaypalParams struct {
 	Handle          string    `json:"handle"`
 }
 
-// Inserts a new Paypal payment method and returns the created record
-func (q *Queries) CreatePaymentMethodPaypal(ctx context.Context, arg CreatePaymentMethodPaypalParams) (PaymentsPaymentMethodPaypal, error) {
-	row := q.db.QueryRow(ctx, createPaymentMethodPaypal, arg.PaymentMethodID, arg.Handle)
-	var i PaymentsPaymentMethodPaypal
-	err := row.Scan(&i.PaymentMethodID, &i.Method, &i.Handle)
-	return i, err
+// Inserts a new Paypal payment method
+func (q *Queries) CreatePaymentMethodPaypal(ctx context.Context, arg CreatePaymentMethodPaypalParams) error {
+	_, err := q.db.Exec(ctx, createPaymentMethodPaypal, arg.PaymentMethodID, arg.Handle)
+	return err
 }
 
-const createPaymentMethodVenmo = `-- name: CreatePaymentMethodVenmo :one
+const createPaymentMethodVenmo = `-- name: CreatePaymentMethodVenmo :exec
 INSERT INTO
   payments.payment_method_venmo (payment_method_id, username)
 VALUES
   ($1, $2)
-RETURNING
-  payment_method_id, method, username
 `
 
 type CreatePaymentMethodVenmoParams struct {
@@ -237,15 +225,13 @@ type CreatePaymentMethodVenmoParams struct {
 	Username        string    `json:"username"`
 }
 
-// Inserts a new Venmo payment method and returns the created record
-func (q *Queries) CreatePaymentMethodVenmo(ctx context.Context, arg CreatePaymentMethodVenmoParams) (PaymentsPaymentMethodVenmo, error) {
-	row := q.db.QueryRow(ctx, createPaymentMethodVenmo, arg.PaymentMethodID, arg.Username)
-	var i PaymentsPaymentMethodVenmo
-	err := row.Scan(&i.PaymentMethodID, &i.Method, &i.Username)
-	return i, err
+// Inserts a new Venmo payment method
+func (q *Queries) CreatePaymentMethodVenmo(ctx context.Context, arg CreatePaymentMethodVenmoParams) error {
+	_, err := q.db.Exec(ctx, createPaymentMethodVenmo, arg.PaymentMethodID, arg.Username)
+	return err
 }
 
-const createPaymentMethodZelle = `-- name: CreatePaymentMethodZelle :one
+const createPaymentMethodZelle = `-- name: CreatePaymentMethodZelle :exec
 INSERT INTO
   payments.payment_method_zelle (
     payment_method_id,
@@ -262,8 +248,6 @@ VALUES
     $4,
     $5
   )
-RETURNING
-  payment_method_id, method, recipient_name, phone_number, email, zelle_tag
 `
 
 type CreatePaymentMethodZelleParams struct {
@@ -274,55 +258,48 @@ type CreatePaymentMethodZelleParams struct {
 	ZelleTag        *string   `json:"zelle_tag"`
 }
 
-// Inserts a new Zelle payment method and returns the created record
-func (q *Queries) CreatePaymentMethodZelle(ctx context.Context, arg CreatePaymentMethodZelleParams) (PaymentsPaymentMethodZelle, error) {
-	row := q.db.QueryRow(ctx, createPaymentMethodZelle,
+// Inserts a new Zelle payment method
+func (q *Queries) CreatePaymentMethodZelle(ctx context.Context, arg CreatePaymentMethodZelleParams) error {
+	_, err := q.db.Exec(ctx, createPaymentMethodZelle,
 		arg.PaymentMethodID,
 		arg.RecipientName,
 		arg.PhoneNumber,
 		arg.Email,
 		arg.ZelleTag,
 	)
-	var i PaymentsPaymentMethodZelle
-	err := row.Scan(
-		&i.PaymentMethodID,
-		&i.Method,
-		&i.RecipientName,
-		&i.PhoneNumber,
-		&i.Email,
-		&i.ZelleTag,
-	)
-	return i, err
+	return err
 }
 
-const deleteBillingProfile = `-- name: DeleteBillingProfile :execrows
+const deleteBillingProfile = `-- name: DeleteBillingProfile :one
 DELETE FROM payments.billing_profiles
 WHERE
   id = $1
+RETURNING
+  id
 `
 
 // Removes a billing profile from the database
-func (q *Queries) DeleteBillingProfile(ctx context.Context, id uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteBillingProfile, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) DeleteBillingProfile(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, deleteBillingProfile, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
-const deletePaymentMethod = `-- name: DeletePaymentMethod :execrows
+const deletePaymentMethod = `-- name: DeletePaymentMethod :one
 DELETE FROM payments.payment_methods
 WHERE
   id = $1
+RETURNING
+  id
 `
 
 // Removes a payment method and its details; clears it as the preferred method if needed
-func (q *Queries) DeletePaymentMethod(ctx context.Context, id uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, deletePaymentMethod, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) DeletePaymentMethod(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, deletePaymentMethod, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const getActiveChargeBySource = `-- name: GetActiveChargeBySource :one
@@ -642,7 +619,6 @@ WITH
   )
 SELECT
   s.student_id,
-  bp.id AS billing_profile_id,
   COALESCE(c.charged_cents, 0)::BIGINT AS charged_cents,
   COALESCE(p.pending_cents, 0)::BIGINT AS pending_cents,
   COALESCE(p.cleared_cents, 0)::BIGINT AS cleared_cents,
@@ -650,7 +626,6 @@ SELECT
   COALESCE(p.refunded_cents, 0)::BIGINT AS refunded_cents
 FROM
   student_ids s
-  LEFT JOIN payments.billing_profiles bp ON bp.student_id = s.student_id
   LEFT JOIN charge_totals c ON c.student_id = s.student_id
   LEFT JOIN payment_totals p ON p.student_id = s.student_id
 ORDER BY
@@ -658,13 +633,12 @@ ORDER BY
 `
 
 type ListLedgerTotalsRow struct {
-	StudentID        uuid.UUID  `json:"student_id"`
-	BillingProfileID *uuid.UUID `json:"billing_profile_id"`
-	ChargedCents     int64      `json:"charged_cents"`
-	PendingCents     int64      `json:"pending_cents"`
-	ClearedCents     int64      `json:"cleared_cents"`
-	BouncedCents     int64      `json:"bounced_cents"`
-	RefundedCents    int64      `json:"refunded_cents"`
+	StudentID     uuid.UUID `json:"student_id"`
+	ChargedCents  int64     `json:"charged_cents"`
+	PendingCents  int64     `json:"pending_cents"`
+	ClearedCents  int64     `json:"cleared_cents"`
+	BouncedCents  int64     `json:"bounced_cents"`
+	RefundedCents int64     `json:"refunded_cents"`
 }
 
 // Sums each student's charges, and payments by status. Leaves out anything voided
@@ -679,7 +653,6 @@ func (q *Queries) ListLedgerTotals(ctx context.Context) ([]ListLedgerTotalsRow, 
 		var i ListLedgerTotalsRow
 		if err := rows.Scan(
 			&i.StudentID,
-			&i.BillingProfileID,
 			&i.ChargedCents,
 			&i.PendingCents,
 			&i.ClearedCents,
@@ -818,32 +791,28 @@ func (q *Queries) ListPaymentsByStudent(ctx context.Context, studentID uuid.UUID
 const updateBillingProfile = `-- name: UpdateBillingProfile :one
 UPDATE payments.billing_profiles
 SET
-  default_rate_cents = CASE
-    WHEN $1::BOOLEAN THEN $2::BIGINT
-    ELSE default_rate_cents
-  END,
+  default_rate_cents = COALESCE($1, default_rate_cents),
   preferred_payment_method_id = CASE
-    WHEN $3::BOOLEAN THEN $4::UUID
+    WHEN $2::BOOLEAN THEN $3::UUID
     ELSE preferred_payment_method_id
   END
 WHERE
-  id = $5
+  id = $4
 RETURNING
   id, student_id, default_rate_cents, preferred_payment_method_id, created_at, updated_at
 `
 
 type UpdateBillingProfileParams struct {
-	UpdateDefaultRateCents         bool       `json:"update_default_rate_cents"`
-	DefaultRateCents               int64      `json:"default_rate_cents"`
+	DefaultRateCents               *int64     `json:"default_rate_cents"`
 	UpdatePreferredPaymentMethodID bool       `json:"update_preferred_payment_method_id"`
 	PreferredPaymentMethodID       *uuid.UUID `json:"preferred_payment_method_id"`
 	ID                             uuid.UUID  `json:"id"`
 }
 
-// Updates a billing profile and returns the updated record
+// Updates a billing profile and returns the updated record. Null leaves
+// the rate as it is
 func (q *Queries) UpdateBillingProfile(ctx context.Context, arg UpdateBillingProfileParams) (PaymentsBillingProfile, error) {
 	row := q.db.QueryRow(ctx, updateBillingProfile,
-		arg.UpdateDefaultRateCents,
 		arg.DefaultRateCents,
 		arg.UpdatePreferredPaymentMethodID,
 		arg.PreferredPaymentMethodID,
@@ -864,53 +833,38 @@ func (q *Queries) UpdateBillingProfile(ctx context.Context, arg UpdateBillingPro
 const updatePayment = `-- name: UpdatePayment :one
 UPDATE payments.payments
 SET
-  amount_cents = CASE
-    WHEN $1::BOOLEAN THEN $2::BIGINT
-    ELSE amount_cents
-  END,
-  transaction_method = CASE
-    WHEN $3::BOOLEAN THEN $4::payments.transaction_method
-    ELSE transaction_method
-  END,
+  amount_cents = COALESCE($1, amount_cents),
+  transaction_method = COALESCE($2, transaction_method),
+  received_at = COALESCE($3, received_at),
   external_reference = CASE
-    WHEN $5::BOOLEAN THEN $6::TEXT
+    WHEN $4::BOOLEAN THEN $5::TEXT
     ELSE external_reference
-  END,
-  received_at = CASE
-    WHEN $7::BOOLEAN THEN $8::TIMESTAMPTZ
-    ELSE received_at
   END
 WHERE
-  id = $9
+  id = $6
   AND voided_at IS NULL
 RETURNING
   id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key, voided_at
 `
 
 type UpdatePaymentParams struct {
-	UpdateAmountCents       bool                      `json:"update_amount_cents"`
-	AmountCents             int64                     `json:"amount_cents"`
-	UpdateTransactionMethod bool                      `json:"update_transaction_method"`
-	TransactionMethod       PaymentsTransactionMethod `json:"transaction_method"`
-	UpdateExternalReference bool                      `json:"update_external_reference"`
-	ExternalReference       *string                   `json:"external_reference"`
-	UpdateReceivedAt        bool                      `json:"update_received_at"`
-	ReceivedAt              time.Time                 `json:"received_at"`
-	ID                      uuid.UUID                 `json:"id"`
+	AmountCents             *int64                     `json:"amount_cents"`
+	TransactionMethod       *PaymentsTransactionMethod `json:"transaction_method"`
+	ReceivedAt              *time.Time                 `json:"received_at"`
+	UpdateExternalReference bool                       `json:"update_external_reference"`
+	ExternalReference       *string                    `json:"external_reference"`
+	ID                      uuid.UUID                  `json:"id"`
 }
 
 // Updates a payment and returns the updated record. Returns no rows if it
-// doesn't exist or is voided
+// doesn't exist or is voided. Null leaves a required field as it is
 func (q *Queries) UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (PaymentsPayment, error) {
 	row := q.db.QueryRow(ctx, updatePayment,
-		arg.UpdateAmountCents,
 		arg.AmountCents,
-		arg.UpdateTransactionMethod,
 		arg.TransactionMethod,
+		arg.ReceivedAt,
 		arg.UpdateExternalReference,
 		arg.ExternalReference,
-		arg.UpdateReceivedAt,
-		arg.ReceivedAt,
 		arg.ID,
 	)
 	var i PaymentsPayment
@@ -938,7 +892,7 @@ SET
 WHERE
   payment_method_id = $2
 RETURNING
-  payment_method_id, method, handle
+  payment_method_id
 `
 
 type UpdatePaymentMethodPaypalParams struct {
@@ -946,12 +900,12 @@ type UpdatePaymentMethodPaypalParams struct {
 	PaymentMethodID uuid.UUID `json:"payment_method_id"`
 }
 
-// Replaces a Paypal payment method's handle and returns the updated record
-func (q *Queries) UpdatePaymentMethodPaypal(ctx context.Context, arg UpdatePaymentMethodPaypalParams) (PaymentsPaymentMethodPaypal, error) {
+// Replaces a Paypal payment method's handle
+func (q *Queries) UpdatePaymentMethodPaypal(ctx context.Context, arg UpdatePaymentMethodPaypalParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, updatePaymentMethodPaypal, arg.Handle, arg.PaymentMethodID)
-	var i PaymentsPaymentMethodPaypal
-	err := row.Scan(&i.PaymentMethodID, &i.Method, &i.Handle)
-	return i, err
+	var payment_method_id uuid.UUID
+	err := row.Scan(&payment_method_id)
+	return payment_method_id, err
 }
 
 const updatePaymentMethodVenmo = `-- name: UpdatePaymentMethodVenmo :one
@@ -961,7 +915,7 @@ SET
 WHERE
   payment_method_id = $2
 RETURNING
-  payment_method_id, method, username
+  payment_method_id
 `
 
 type UpdatePaymentMethodVenmoParams struct {
@@ -969,12 +923,12 @@ type UpdatePaymentMethodVenmoParams struct {
 	PaymentMethodID uuid.UUID `json:"payment_method_id"`
 }
 
-// Replaces a Venmo payment method's username and returns the updated record
-func (q *Queries) UpdatePaymentMethodVenmo(ctx context.Context, arg UpdatePaymentMethodVenmoParams) (PaymentsPaymentMethodVenmo, error) {
+// Replaces a Venmo payment method's username
+func (q *Queries) UpdatePaymentMethodVenmo(ctx context.Context, arg UpdatePaymentMethodVenmoParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, updatePaymentMethodVenmo, arg.Username, arg.PaymentMethodID)
-	var i PaymentsPaymentMethodVenmo
-	err := row.Scan(&i.PaymentMethodID, &i.Method, &i.Username)
-	return i, err
+	var payment_method_id uuid.UUID
+	err := row.Scan(&payment_method_id)
+	return payment_method_id, err
 }
 
 const updatePaymentMethodZelle = `-- name: UpdatePaymentMethodZelle :one
@@ -987,7 +941,7 @@ SET
 WHERE
   payment_method_id = $5
 RETURNING
-  payment_method_id, method, recipient_name, phone_number, email, zelle_tag
+  payment_method_id
 `
 
 type UpdatePaymentMethodZelleParams struct {
@@ -998,8 +952,8 @@ type UpdatePaymentMethodZelleParams struct {
 	PaymentMethodID uuid.UUID `json:"payment_method_id"`
 }
 
-// Replaces a Zelle payment method's details and returns the updated record
-func (q *Queries) UpdatePaymentMethodZelle(ctx context.Context, arg UpdatePaymentMethodZelleParams) (PaymentsPaymentMethodZelle, error) {
+// Replaces a Zelle payment method's details
+func (q *Queries) UpdatePaymentMethodZelle(ctx context.Context, arg UpdatePaymentMethodZelleParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, updatePaymentMethodZelle,
 		arg.RecipientName,
 		arg.PhoneNumber,
@@ -1007,16 +961,9 @@ func (q *Queries) UpdatePaymentMethodZelle(ctx context.Context, arg UpdatePaymen
 		arg.ZelleTag,
 		arg.PaymentMethodID,
 	)
-	var i PaymentsPaymentMethodZelle
-	err := row.Scan(
-		&i.PaymentMethodID,
-		&i.Method,
-		&i.RecipientName,
-		&i.PhoneNumber,
-		&i.Email,
-		&i.ZelleTag,
-	)
-	return i, err
+	var payment_method_id uuid.UUID
+	err := row.Scan(&payment_method_id)
+	return payment_method_id, err
 }
 
 const updatePaymentStatus = `-- name: UpdatePaymentStatus :one

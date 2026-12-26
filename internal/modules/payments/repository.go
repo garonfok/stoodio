@@ -3,6 +3,7 @@ package payments
 import (
 	payments "api/internal/modules/payments/db"
 	"api/internal/platform/database"
+	"api/internal/platform/list"
 	"context"
 	"errors"
 	"fmt"
@@ -10,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -53,8 +53,11 @@ type Repository interface {
 }
 
 type repository struct {
-	db      *pgxpool.Pool
 	querier payments.Querier
+}
+
+func NewRepository(pool *pgxpool.Pool) Repository {
+	return &repository{querier: payments.New(pool)}
 }
 
 func (r *repository) q(ctx context.Context) payments.Querier {
@@ -74,7 +77,7 @@ func (r *repository) CreateBillingProfile(ctx context.Context, input CreateBilli
 		DefaultRateCents: input.DefaultRateCents,
 	})
 	if err != nil {
-		return BillingProfile{}, mapWriteError(err, nil, ErrBillingProfileExists, "failed to create billing profile")
+		return BillingProfile{}, database.MapWriteError(err, nil, ErrBillingProfileExists, "failed to create billing profile")
 	}
 	return toBillingProfile(record), nil
 }
@@ -82,7 +85,7 @@ func (r *repository) CreateBillingProfile(ctx context.Context, input CreateBilli
 func (r *repository) GetBillingProfileByStudent(ctx context.Context, studentId uuid.UUID) (BillingProfile, error) {
 	record, err := r.q(ctx).GetBillingProfileByStudent(ctx, studentId)
 	if err != nil {
-		return BillingProfile{}, mapNotFound(err, ErrBillingProfileNotFound, "failed to get billing profile")
+		return BillingProfile{}, database.MapNotFound(err, ErrBillingProfileNotFound, "failed to get billing profile")
 	}
 	return toBillingProfile(record), nil
 }
@@ -93,8 +96,7 @@ func (r *repository) GetBillingProfileByStudent(ctx context.Context, studentId u
 func (r *repository) UpdateBillingProfile(ctx context.Context, input UpdateBillingProfileInput) (BillingProfile, error) {
 	record, err := r.q(ctx).UpdateBillingProfile(ctx, payments.UpdateBillingProfileParams{
 		ID:                             input.ID,
-		UpdateDefaultRateCents:         input.DefaultRateCents.IsPresent(),
-		DefaultRateCents:               input.DefaultRateCents.ValueOr(0),
+		DefaultRateCents:               input.DefaultRateCents.Value,
 		UpdatePreferredPaymentMethodID: input.PreferredPaymentMethodID.IsSet,
 		PreferredPaymentMethodID:       input.PreferredPaymentMethodID.Value,
 	})
@@ -102,7 +104,7 @@ func (r *repository) UpdateBillingProfile(ctx context.Context, input UpdateBilli
 		return BillingProfile{}, ErrBillingProfileNotFound
 	}
 	if err != nil {
-		return BillingProfile{}, mapWriteError(err, ErrPaymentMethodNotFound, nil, "failed to update billing profile")
+		return BillingProfile{}, database.MapWriteError(err, ErrPaymentMethodNotFound, nil, "failed to update billing profile")
 	}
 	return toBillingProfile(record), nil
 }
@@ -110,14 +112,8 @@ func (r *repository) UpdateBillingProfile(ctx context.Context, input UpdateBilli
 // DeleteBillingProfile also deletes the profile's payment methods. The
 // student's charges and payments are kept
 func (r *repository) DeleteBillingProfile(ctx context.Context, id uuid.UUID) error {
-	rows, err := r.q(ctx).DeleteBillingProfile(ctx, id)
-	if err != nil {
-		return fmt.Errorf("failed to delete billing profile: %w", err)
-	}
-	if rows == 0 {
-		return ErrBillingProfileNotFound
-	}
-	return nil
+	_, err := r.q(ctx).DeleteBillingProfile(ctx, id)
+	return database.MapNotFound(err, ErrBillingProfileNotFound, "failed to delete billing profile")
 }
 
 // ---------------------------------------------------------------------------
@@ -127,17 +123,12 @@ func (r *repository) DeleteBillingProfile(ctx context.Context, id uuid.UUID) err
 // CreatePaymentMethod inserts only the method. The service adds its details in
 // the same unit of work
 func (r *repository) CreatePaymentMethod(ctx context.Context, billingProfileId uuid.UUID, method TransactionMethod) (PaymentMethod, error) {
-	dbMethod, err := toDBTransactionMethod(method)
-	if err != nil {
-		return PaymentMethod{}, err
-	}
-
 	record, err := r.q(ctx).CreatePaymentMethod(ctx, payments.CreatePaymentMethodParams{
 		BillingProfileID: billingProfileId,
-		Method:           dbMethod,
+		Method:           payments.PaymentsTransactionMethod(method),
 	})
 	if err != nil {
-		return PaymentMethod{}, mapWriteError(err, ErrBillingProfileNotFound, ErrPaymentMethodExists, "failed to create payment method")
+		return PaymentMethod{}, database.MapWriteError(err, ErrBillingProfileNotFound, ErrPaymentMethodExists, "failed to create payment method")
 	}
 	return PaymentMethod{
 		ID:               record.ID,
@@ -151,39 +142,30 @@ func (r *repository) CreatePaymentMethod(ctx context.Context, billingProfileId u
 // exist or is a different kind, such as adding Venmo details to a Zelle method
 
 func (r *repository) CreateZelleDetails(ctx context.Context, paymentMethodId uuid.UUID, details ZelleDetails) error {
-	_, err := r.q(ctx).CreatePaymentMethodZelle(ctx, payments.CreatePaymentMethodZelleParams{
+	err := r.q(ctx).CreatePaymentMethodZelle(ctx, payments.CreatePaymentMethodZelleParams{
 		PaymentMethodID: paymentMethodId,
 		RecipientName:   details.RecipientName,
 		PhoneNumber:     details.PhoneNumber,
 		Email:           details.Email,
 		ZelleTag:        details.Tag,
 	})
-	if err != nil {
-		return mapWriteError(err, ErrPaymentMethodNotFound, ErrPaymentMethodExists, "failed to create zelle details")
-	}
-	return nil
+	return database.MapWriteError(err, ErrPaymentMethodNotFound, ErrPaymentMethodExists, "failed to create zelle details")
 }
 
 func (r *repository) CreatePaypalDetails(ctx context.Context, paymentMethodId uuid.UUID, handle string) error {
-	_, err := r.q(ctx).CreatePaymentMethodPaypal(ctx, payments.CreatePaymentMethodPaypalParams{
+	err := r.q(ctx).CreatePaymentMethodPaypal(ctx, payments.CreatePaymentMethodPaypalParams{
 		PaymentMethodID: paymentMethodId,
 		Handle:          handle,
 	})
-	if err != nil {
-		return mapWriteError(err, ErrPaymentMethodNotFound, ErrPaymentMethodExists, "failed to create paypal details")
-	}
-	return nil
+	return database.MapWriteError(err, ErrPaymentMethodNotFound, ErrPaymentMethodExists, "failed to create paypal details")
 }
 
 func (r *repository) CreateVenmoDetails(ctx context.Context, paymentMethodId uuid.UUID, username string) error {
-	_, err := r.q(ctx).CreatePaymentMethodVenmo(ctx, payments.CreatePaymentMethodVenmoParams{
+	err := r.q(ctx).CreatePaymentMethodVenmo(ctx, payments.CreatePaymentMethodVenmoParams{
 		PaymentMethodID: paymentMethodId,
 		Username:        username,
 	})
-	if err != nil {
-		return mapWriteError(err, ErrPaymentMethodNotFound, ErrPaymentMethodExists, "failed to create venmo details")
-	}
-	return nil
+	return database.MapWriteError(err, ErrPaymentMethodNotFound, ErrPaymentMethodExists, "failed to create venmo details")
 }
 
 func (r *repository) ListPaymentMethods(ctx context.Context, billingProfileId uuid.UUID) ([]PaymentMethod, error) {
@@ -191,12 +173,7 @@ func (r *repository) ListPaymentMethods(ctx context.Context, billingProfileId uu
 	if err != nil {
 		return nil, fmt.Errorf("failed to list payment methods: %w", err)
 	}
-
-	result := make([]PaymentMethod, 0, len(records))
-	for _, record := range records {
-		result = append(result, toPaymentMethod(record))
-	}
-	return result, nil
+	return list.Map(records, toPaymentMethod), nil
 }
 
 func (r *repository) UpdateZelleDetails(ctx context.Context, paymentMethodId uuid.UUID, details ZelleDetails) error {
@@ -207,10 +184,7 @@ func (r *repository) UpdateZelleDetails(ctx context.Context, paymentMethodId uui
 		Email:           details.Email,
 		ZelleTag:        details.Tag,
 	})
-	if err != nil {
-		return mapNotFound(err, ErrPaymentMethodNotFound, "failed to update zelle details")
-	}
-	return nil
+	return database.MapNotFound(err, ErrPaymentMethodNotFound, "failed to update zelle details")
 }
 
 func (r *repository) UpdatePaypalDetails(ctx context.Context, paymentMethodId uuid.UUID, handle string) error {
@@ -218,10 +192,7 @@ func (r *repository) UpdatePaypalDetails(ctx context.Context, paymentMethodId uu
 		PaymentMethodID: paymentMethodId,
 		Handle:          handle,
 	})
-	if err != nil {
-		return mapNotFound(err, ErrPaymentMethodNotFound, "failed to update paypal details")
-	}
-	return nil
+	return database.MapNotFound(err, ErrPaymentMethodNotFound, "failed to update paypal details")
 }
 
 func (r *repository) UpdateVenmoDetails(ctx context.Context, paymentMethodId uuid.UUID, username string) error {
@@ -229,22 +200,13 @@ func (r *repository) UpdateVenmoDetails(ctx context.Context, paymentMethodId uui
 		PaymentMethodID: paymentMethodId,
 		Username:        username,
 	})
-	if err != nil {
-		return mapNotFound(err, ErrPaymentMethodNotFound, "failed to update venmo details")
-	}
-	return nil
+	return database.MapNotFound(err, ErrPaymentMethodNotFound, "failed to update venmo details")
 }
 
 // DeletePaymentMethod also clears it as the preferred method
 func (r *repository) DeletePaymentMethod(ctx context.Context, id uuid.UUID) error {
-	rows, err := r.q(ctx).DeletePaymentMethod(ctx, id)
-	if err != nil {
-		return fmt.Errorf("failed to delete payment method: %w", err)
-	}
-	if rows == 0 {
-		return ErrPaymentMethodNotFound
-	}
-	return nil
+	_, err := r.q(ctx).DeletePaymentMethod(ctx, id)
+	return database.MapNotFound(err, ErrPaymentMethodNotFound, "failed to delete payment method")
 }
 
 // ---------------------------------------------------------------------------
@@ -254,25 +216,12 @@ func (r *repository) DeletePaymentMethod(ctx context.Context, id uuid.UUID) erro
 // CreatePayment returns created = false and the first payment if the
 // idempotency key was already used
 func (r *repository) CreatePayment(ctx context.Context, input CreatePaymentInput) (Payment, bool, error) {
-	method, err := toDBTransactionMethod(input.Method)
-	if err != nil {
-		return Payment{}, false, err
-	}
-	var status *payments.PaymentsPaymentStatus
-	if input.Status != nil {
-		s, err := toDBPaymentStatus(*input.Status)
-		if err != nil {
-			return Payment{}, false, err
-		}
-		status = &s
-	}
-
 	record, err := r.q(ctx).CreatePayment(ctx, payments.CreatePaymentParams{
 		IdempotencyKey:    input.IdempotencyKey,
 		StudentID:         input.StudentID,
 		AmountCents:       input.AmountCents,
-		TransactionMethod: method,
-		Status:            status,
+		TransactionMethod: payments.PaymentsTransactionMethod(input.Method),
+		Status:            payments.PaymentsPaymentStatus(input.Status),
 		ExternalReference: input.ExternalReference,
 		ReceivedAt:        input.ReceivedAt,
 		SettledAt:         input.SettledAt,
@@ -294,7 +243,7 @@ func (r *repository) CreatePayment(ctx context.Context, input CreatePaymentInput
 func (r *repository) GetPayment(ctx context.Context, id uuid.UUID) (Payment, error) {
 	record, err := r.q(ctx).GetPayment(ctx, id)
 	if err != nil {
-		return Payment{}, mapNotFound(err, ErrPaymentNotFound, "failed to get payment")
+		return Payment{}, database.MapNotFound(err, ErrPaymentNotFound, "failed to get payment")
 	}
 	return toPayment(record), nil
 }
@@ -305,33 +254,20 @@ func (r *repository) ListPaymentsByStudent(ctx context.Context, studentId uuid.U
 	if err != nil {
 		return nil, fmt.Errorf("failed to list payments: %w", err)
 	}
-
-	result := make([]Payment, 0, len(records))
-	for _, record := range records {
-		result = append(result, toPayment(record))
-	}
-	return result, nil
+	return list.Map(records, toPayment), nil
 }
 
 func (r *repository) UpdatePayment(ctx context.Context, input UpdatePaymentInput) (Payment, error) {
-	method, err := toDBTransactionMethod(input.Method.ValueOr(TMCash))
-	if err != nil {
-		return Payment{}, err
-	}
-
 	record, err := r.q(ctx).UpdatePayment(ctx, payments.UpdatePaymentParams{
 		ID:                      input.ID,
-		UpdateAmountCents:       input.AmountCents.IsPresent(),
-		AmountCents:             input.AmountCents.ValueOr(0),
-		UpdateTransactionMethod: input.Method.IsPresent(),
-		TransactionMethod:       method,
+		AmountCents:             input.AmountCents.Value,
+		TransactionMethod:       (*payments.PaymentsTransactionMethod)(input.Method.Value),
+		ReceivedAt:              input.ReceivedAt.Value,
 		UpdateExternalReference: input.ExternalReference.IsSet,
 		ExternalReference:       input.ExternalReference.Value,
-		UpdateReceivedAt:        input.ReceivedAt.IsPresent(),
-		ReceivedAt:              input.ReceivedAt.ValueOr(time.Time{}),
 	})
 	if err != nil {
-		return Payment{}, mapNotFound(err, ErrPaymentNotActive, "failed to update payment")
+		return Payment{}, database.MapNotFound(err, ErrPaymentNotActive, "failed to update payment")
 	}
 	return toPayment(record), nil
 }
@@ -340,23 +276,14 @@ func (r *repository) UpdatePayment(ctx context.Context, input UpdatePaymentInput
 // input.From, or the payment was voided. The service has already read the
 // payment, so it does exist
 func (r *repository) SetPaymentStatus(ctx context.Context, input SetPaymentStatusInput) (Payment, error) {
-	from, err := toDBPaymentStatus(input.From)
-	if err != nil {
-		return Payment{}, err
-	}
-	to, err := toDBPaymentStatus(input.To)
-	if err != nil {
-		return Payment{}, err
-	}
-
 	record, err := r.q(ctx).UpdatePaymentStatus(ctx, payments.UpdatePaymentStatusParams{
 		ID:             input.ID,
-		ExpectedStatus: from,
-		Status:         to,
+		ExpectedStatus: payments.PaymentsPaymentStatus(input.From),
+		Status:         payments.PaymentsPaymentStatus(input.To),
 		SettledAt:      input.SettledAt,
 	})
 	if err != nil {
-		return Payment{}, mapNotFound(err, ErrPaymentStatusConflict, "failed to set payment status")
+		return Payment{}, database.MapNotFound(err, ErrPaymentStatusConflict, "failed to set payment status")
 	}
 	return toPayment(record), nil
 }
@@ -367,7 +294,7 @@ func (r *repository) VoidPayment(ctx context.Context, id uuid.UUID, voidedAt tim
 		VoidedAt: voidedAt,
 	})
 	if err != nil {
-		return Payment{}, mapNotFound(err, ErrPaymentNotActive, "failed to void payment")
+		return Payment{}, database.MapNotFound(err, ErrPaymentNotActive, "failed to void payment")
 	}
 	return toPayment(record), nil
 }
@@ -379,21 +306,16 @@ func (r *repository) VoidPayment(ctx context.Context, id uuid.UUID, voidedAt tim
 // CreateCharge returns ErrChargeExists if the source already has an active
 // charge. Inside a unit of work that error also ends the transaction
 func (r *repository) CreateCharge(ctx context.Context, input CreateChargeInput) (Charge, error) {
-	source, err := toDBChargeSource(input.SourceType)
-	if err != nil {
-		return Charge{}, err
-	}
-
 	record, err := r.q(ctx).CreateCharge(ctx, payments.CreateChargeParams{
 		StudentID:   input.StudentID,
 		AmountCents: input.AmountCents,
 		Description: input.Description,
-		SourceType:  source,
+		SourceType:  payments.PaymentsChargeSource(input.SourceType),
 		SourceID:    input.SourceID,
 		ChargeDate:  input.ChargeDate,
 	})
 	if err != nil {
-		return Charge{}, mapWriteError(err, nil, ErrChargeExists, "failed to create charge")
+		return Charge{}, database.MapWriteError(err, nil, ErrChargeExists, "failed to create charge")
 	}
 	return toCharge(record), nil
 }
@@ -401,7 +323,7 @@ func (r *repository) CreateCharge(ctx context.Context, input CreateChargeInput) 
 func (r *repository) GetCharge(ctx context.Context, id uuid.UUID) (Charge, error) {
 	record, err := r.q(ctx).GetCharge(ctx, id)
 	if err != nil {
-		return Charge{}, mapNotFound(err, ErrChargeNotFound, "failed to get charge")
+		return Charge{}, database.MapNotFound(err, ErrChargeNotFound, "failed to get charge")
 	}
 	return toCharge(record), nil
 }
@@ -409,17 +331,12 @@ func (r *repository) GetCharge(ctx context.Context, id uuid.UUID) (Charge, error
 // GetActiveChargeBySource returns ErrChargeNotFound if the source was never
 // charged, or its charge was voided
 func (r *repository) GetActiveChargeBySource(ctx context.Context, sourceType ChargeSource, sourceId string) (Charge, error) {
-	source, err := toDBChargeSource(sourceType)
-	if err != nil {
-		return Charge{}, err
-	}
-
 	record, err := r.q(ctx).GetActiveChargeBySource(ctx, payments.GetActiveChargeBySourceParams{
-		SourceType: source,
+		SourceType: payments.PaymentsChargeSource(sourceType),
 		SourceID:   sourceId,
 	})
 	if err != nil {
-		return Charge{}, mapNotFound(err, ErrChargeNotFound, "failed to get active charge")
+		return Charge{}, database.MapNotFound(err, ErrChargeNotFound, "failed to get active charge")
 	}
 	return toCharge(record), nil
 }
@@ -430,12 +347,7 @@ func (r *repository) ListChargesByStudent(ctx context.Context, studentId uuid.UU
 	if err != nil {
 		return nil, fmt.Errorf("failed to list charges: %w", err)
 	}
-
-	result := make([]Charge, 0, len(records))
-	for _, record := range records {
-		result = append(result, toCharge(record))
-	}
-	return result, nil
+	return list.Map(records, toCharge), nil
 }
 
 func (r *repository) VoidCharge(ctx context.Context, id uuid.UUID, voidedAt time.Time) (Charge, error) {
@@ -444,7 +356,7 @@ func (r *repository) VoidCharge(ctx context.Context, id uuid.UUID, voidedAt time
 		VoidedAt: voidedAt,
 	})
 	if err != nil {
-		return Charge{}, mapNotFound(err, ErrChargeNotActive, "failed to void charge")
+		return Charge{}, database.MapNotFound(err, ErrChargeNotActive, "failed to void charge")
 	}
 	return toCharge(record), nil
 }
@@ -467,12 +379,9 @@ func (r *repository) ListLedgerTotals(ctx context.Context) ([]StudentLedgerTotal
 	if err != nil {
 		return nil, fmt.Errorf("failed to list ledger totals: %w", err)
 	}
-
-	result := make([]StudentLedgerTotals, 0, len(records))
-	for _, record := range records {
-		result = append(result, StudentLedgerTotals{
-			StudentID:        record.StudentID,
-			BillingProfileID: record.BillingProfileID,
+	return list.Map(records, func(record payments.ListLedgerTotalsRow) StudentLedgerTotals {
+		return StudentLedgerTotals{
+			StudentID: record.StudentID,
 			Totals: LedgerTotals{
 				ChargedCents:  record.ChargedCents,
 				PendingCents:  record.PendingCents,
@@ -480,9 +389,8 @@ func (r *repository) ListLedgerTotals(ctx context.Context) ([]StudentLedgerTotal
 				BouncedCents:  record.BouncedCents,
 				RefundedCents: record.RefundedCents,
 			},
-		})
-	}
-	return result, nil
+		}
+	}), nil
 }
 
 // ---------------------------------------------------------------------------
@@ -490,14 +398,7 @@ func (r *repository) ListLedgerTotals(ctx context.Context) ([]StudentLedgerTotal
 // ---------------------------------------------------------------------------
 
 func toBillingProfile(record payments.PaymentsBillingProfile) BillingProfile {
-	return BillingProfile{
-		ID:                       record.ID,
-		StudentID:                record.StudentID,
-		DefaultRateCents:         record.DefaultRateCents,
-		PreferredPaymentMethodID: record.PreferredPaymentMethodID,
-		CreatedAt:                record.CreatedAt,
-		UpdatedAt:                record.UpdatedAt,
-	}
+	return BillingProfile(record)
 }
 
 func toPaymentMethod(record payments.ListPaymentMethodsByBillingProfileRow) PaymentMethod {
@@ -525,7 +426,6 @@ func toPaymentMethod(record payments.ListPaymentMethodsByBillingProfileRow) Paym
 func toPayment(record payments.PaymentsPayment) Payment {
 	return Payment{
 		ID:                record.ID,
-		IdempotencyKey:    record.IdempotencyKey,
 		StudentID:         record.StudentID,
 		AmountCents:       record.AmountCents,
 		Method:            TransactionMethod(record.TransactionMethod),
@@ -550,37 +450,5 @@ func toCharge(record payments.PaymentsCharge) Charge {
 		ChargeDate:  record.ChargeDate,
 		CreatedAt:   record.CreatedAt,
 		VoidedAt:    record.VoidedAt,
-	}
-}
-
-// mapNotFound returns notFound if the query found no row, and otherwise wraps
-// err with msg
-func mapNotFound(err error, notFound error, msg string) error {
-	if errors.Is(err, pgx.ErrNoRows) {
-		return notFound
-	}
-	return fmt.Errorf("%s: %w", msg, err)
-}
-
-// mapWriteError turns constraint violations into domain errors: a missing
-// parent row (foreign key, 23503) and a duplicate (unique, 23505). Pass nil for
-// a case that can't happen
-func mapWriteError(err error, missingParent error, duplicate error, msg string) error {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		switch {
-		case pgErr.Code == "23503" && missingParent != nil:
-			return missingParent
-		case pgErr.Code == "23505" && duplicate != nil:
-			return duplicate
-		}
-	}
-	return fmt.Errorf("%s: %w", msg, err)
-}
-
-func NewRepository(pool *pgxpool.Pool) Repository {
-	return &repository{
-		db:      pool,
-		querier: payments.New(pool),
 	}
 }

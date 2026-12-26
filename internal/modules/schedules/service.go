@@ -45,7 +45,7 @@ type Service interface {
 	CancelFutureLessons(ctx context.Context, studentId uuid.UUID, from time.Time, cancelledBy CancelledBy) (int, error)
 }
 
-// needed to enable interfacing with students module
+// StudentLookup is what this module needs from the students module
 type StudentLookup interface {
 	StudentExists(ctx context.Context, id uuid.UUID) (bool, error)
 	ListActiveStudentIDs(ctx context.Context) ([]uuid.UUID, error)
@@ -79,36 +79,23 @@ func (s *service) CreateSchedule(ctx context.Context, input CreateScheduleInput)
 		return Schedule{}, err
 	}
 
-	var schedule Schedule
-	err := s.uow.Do(ctx, func(ctx context.Context) error {
-		var err error
-		schedule, err = s.repo.CreateSchedule(ctx, input)
+	return database.InTx(ctx, s.uow, func(ctx context.Context) (Schedule, error) {
+		id, err := s.repo.CreateSchedule(ctx, input)
 		if err != nil {
-			return err
+			return Schedule{}, err
 		}
-
 		if input.DefaultOnlineLink != nil {
-			link, err := s.repo.CreateDefaultOnlineMeetingLink(ctx, schedule.ID, *input.DefaultOnlineLink)
-			if err != nil {
-				return err
+			if err := s.repo.SetDefaultOnlineLink(ctx, id, *input.DefaultOnlineLink); err != nil {
+				return Schedule{}, err
 			}
-			schedule.DefaultOnlineLink = &link
 		}
-
 		if input.DefaultAddress != nil {
-			address, err := s.repo.CreateDefaultAddress(ctx, schedule.ID, *input.DefaultAddress)
-			if err != nil {
-				return err
+			if err := s.repo.SetDefaultAddress(ctx, id, *input.DefaultAddress); err != nil {
+				return Schedule{}, err
 			}
-			schedule.DefaultAddress = &address
 		}
-
-		return nil
+		return s.repo.GetSchedule(ctx, id)
 	})
-	if err != nil {
-		return Schedule{}, err
-	}
-	return schedule, nil
 }
 
 func (s *service) GetSchedule(ctx context.Context, id int64) (Schedule, error) {
@@ -122,29 +109,23 @@ func (s *service) ListSchedulesByStudent(ctx context.Context, studentId uuid.UUI
 // UpdateSchedule also moves the schedule's upcoming lessons to the new day,
 // time, length and format
 func (s *service) UpdateSchedule(ctx context.Context, input UpdateScheduleInput) (Schedule, error) {
-	var updated Schedule
-	err := s.uow.Do(ctx, func(ctx context.Context) error {
+	return database.InTx(ctx, s.uow, func(ctx context.Context) (Schedule, error) {
 		if err := s.repo.LockSchedule(ctx, input.ID); err != nil {
-			return err
+			return Schedule{}, err
 		}
 		old, err := s.repo.GetSchedule(ctx, input.ID)
 		if err != nil {
-			return err
+			return Schedule{}, err
 		}
-		if _, err := s.repo.UpdateSchedule(ctx, input); err != nil {
-			return err
+		if err := s.repo.UpdateSchedule(ctx, input); err != nil {
+			return Schedule{}, err
 		}
-		// Read it back, because the update doesn't return the default link and address
-		updated, err = s.repo.GetSchedule(ctx, input.ID)
+		updated, err := s.repo.GetSchedule(ctx, input.ID)
 		if err != nil {
-			return err
+			return Schedule{}, err
 		}
-		return s.moveUpcomingLessons(ctx, old, updated)
+		return updated, s.moveUpcomingLessons(ctx, old, updated)
 	})
-	if err != nil {
-		return Schedule{}, err
-	}
-	return updated, nil
 }
 
 // moveUpcomingLessons moves lessons to where the updated schedule puts them, in
@@ -230,20 +211,14 @@ func (s *service) SetDefaultOnlineLink(ctx context.Context, scheduleId int64, li
 		if err != nil {
 			return err
 		}
-
-		_, err = s.repo.UpdateDefaultOnlineMeetingLink(ctx, scheduleId, link)
-		if errors.Is(err, ErrOnlineLinkNotFound) {
-			_, err = s.repo.CreateDefaultOnlineMeetingLink(ctx, scheduleId, link)
-		}
-		if err != nil {
+		if err := s.repo.SetDefaultOnlineLink(ctx, scheduleId, link); err != nil {
 			return err
 		}
-
 		for _, lesson := range lessons {
 			if !usesDefault(lesson.OnlineLink, old.DefaultOnlineLink) {
 				continue
 			}
-			if err := s.SetLessonOnlineLink(ctx, lesson.ID, link); err != nil {
+			if err := s.repo.SetLessonOnlineLink(ctx, lesson.ID, link); err != nil {
 				return err
 			}
 		}
@@ -259,20 +234,14 @@ func (s *service) SetDefaultAddress(ctx context.Context, scheduleId int64, addre
 		if err != nil {
 			return err
 		}
-
-		_, err = s.repo.UpdateDefaultAddress(ctx, replaceAddress(scheduleId, address))
-		if errors.Is(err, ErrAddressNotFound) {
-			_, err = s.repo.CreateDefaultAddress(ctx, scheduleId, address)
-		}
-		if err != nil {
+		if err := s.repo.SetDefaultAddress(ctx, scheduleId, address); err != nil {
 			return err
 		}
-
 		for _, lesson := range lessons {
 			if !usesDefault(lesson.Address, old.DefaultAddress) {
 				continue
 			}
-			if err := s.SetLessonAddress(ctx, lesson.ID, address); err != nil {
+			if err := s.repo.SetLessonAddress(ctx, lesson.ID, address); err != nil {
 				return err
 			}
 		}
@@ -302,20 +271,6 @@ func usesDefault[T any](current *T, scheduleDefault *T) bool {
 	return current == nil || reflect.DeepEqual(current, scheduleDefault)
 }
 
-// replaceAddress marks every field as set, so fields the new address doesn't
-// have are cleared instead of keeping their old value
-func replaceAddress(ownerId int64, address Address) UpdateAddressInput {
-	return UpdateAddressInput{
-		OwnerID:            ownerId,
-		Name:               optional.Optional[string]{Value: address.Name, IsSet: true},
-		Line1:              optional.Optional[string]{Value: &address.Line1, IsSet: true},
-		Line2:              optional.Optional[string]{Value: address.Line2, IsSet: true},
-		Locality:           optional.Optional[string]{Value: &address.Locality, IsSet: true},
-		AdministrativeArea: optional.Optional[string]{Value: &address.AdministrativeArea, IsSet: true},
-		PostalCode:         optional.Optional[string]{Value: address.PostalCode, IsSet: true},
-	}
-}
-
 // DeleteSchedule also cancels the schedule's upcoming lessons. Past and
 // cancelled lessons are kept, but no longer belong to a schedule
 func (s *service) DeleteSchedule(ctx context.Context, id int64) error {
@@ -343,26 +298,24 @@ func (s *service) CreateLesson(ctx context.Context, input CreateLessonInput) (Le
 		}
 	}
 
-	var lesson Lesson
-	err := s.uow.Do(ctx, func(ctx context.Context) error {
-		var err error
-		lesson, err = s.repo.CreateLesson(ctx, input)
+	return database.InTx(ctx, s.uow, func(ctx context.Context) (Lesson, error) {
+		id, err := s.repo.CreateLesson(ctx, input)
 		if err != nil {
-			return err
+			return Lesson{}, err
 		}
-		if err := s.addLessonLocation(ctx, &lesson, input.OnlineLink, input.Address); err != nil {
-			return err
+		if err := s.setLessonLocation(ctx, id, input.OnlineLink, input.Address); err != nil {
+			return Lesson{}, err
+		}
+		lesson, err := s.repo.GetLesson(ctx, id)
+		if err != nil {
+			return Lesson{}, err
 		}
 		// A lesson can be added after it happened, already completed
 		if lesson.Status == LSCompleted {
-			return s.chargeLesson(ctx, lesson)
+			return lesson, s.chargeLesson(ctx, lesson)
 		}
-		return nil
+		return lesson, nil
 	})
-	if err != nil {
-		return Lesson{}, err
-	}
-	return lesson, nil
 }
 
 // CreateLessonsForMonth creates the month's lessons from each student's weekly
@@ -405,46 +358,39 @@ func (s *service) CreateLessonsForMonth(ctx context.Context, year int, month tim
 
 func (s *service) createStudentLessons(ctx context.Context, studentId uuid.UUID, year int, month time.Month) ([]Lesson, error) {
 	now := time.Now()
-	var created []Lesson
-	err := s.uow.Do(ctx, func(ctx context.Context) error {
+	return database.InTx(ctx, s.uow, func(ctx context.Context) ([]Lesson, error) {
 		schedules, err := s.repo.ListSchedulesByStudent(ctx, studentId)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
+		var created []Lesson
 		for _, schedule := range schedules {
 			dates, err := lessonDates(schedule, year, month)
 			if err != nil {
-				return err
+				return nil, err
 			}
-
 			for _, date := range dates {
 				if date.Before(now) {
 					continue
 				}
-
 				lesson, isNew, err := s.createFromSchedule(ctx, schedule, date)
 				if err != nil {
-					return err
+					return nil, err
 				}
-				if !isNew {
-					continue
+				if isNew {
+					created = append(created, lesson)
 				}
-				created = append(created, lesson)
 			}
 		}
-		return nil
+		return created, nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return created, nil
 }
 
 // createFromSchedule creates one of a schedule's lessons, unless there already
 // is one for that date. Call it inside a unit of work
 func (s *service) createFromSchedule(ctx context.Context, schedule Schedule, startsAt time.Time) (lesson Lesson, isNew bool, err error) {
-	lesson, isNew, err = s.repo.CreateGeneratedLesson(ctx, CreateGeneratedLessonInput{
+	id, isNew, err := s.repo.CreateGeneratedLesson(ctx, CreateGeneratedLessonInput{
 		ScheduleID:     schedule.ID,
 		StudentID:      schedule.StudentID,
 		ScheduledDate:  startsAt,
@@ -458,10 +404,11 @@ func (s *service) createFromSchedule(ctx context.Context, schedule Schedule, sta
 	}
 
 	// Copy both, so the lesson has what it needs if its format is switched
-	if err := s.addLessonLocation(ctx, &lesson, schedule.DefaultOnlineLink, schedule.DefaultAddress); err != nil {
+	if err := s.setLessonLocation(ctx, id, schedule.DefaultOnlineLink, schedule.DefaultAddress); err != nil {
 		return Lesson{}, false, err
 	}
-	return lesson, true, nil
+	lesson, err = s.repo.GetLesson(ctx, id)
+	return lesson, true, err
 }
 
 func (s *service) GetLesson(ctx context.Context, id int64) (Lesson, error) {
@@ -490,26 +437,20 @@ func (s *service) ListLessonsByStudent(ctx context.Context, studentId uuid.UUID)
 
 func (s *service) RescheduleLesson(ctx context.Context, id int64, newDate time.Time) (Lesson, error) {
 	return s.changeLesson(ctx, id, mustBeScheduled, UpdateLessonInput{
-		ScheduledDate: optional.Optional[time.Time]{Value: &newDate, IsSet: true},
+		ScheduledDate: optional.Of(newDate),
 	})
 }
 
 // CompleteLesson also charges the student for the lesson. Cancelled and no-show
 // lessons aren't charged
 func (s *service) CompleteLesson(ctx context.Context, id int64) (Lesson, error) {
-	var lesson Lesson
-	err := s.uow.Do(ctx, func(ctx context.Context) error {
-		var err error
-		lesson, err = s.changeLesson(ctx, id, mustBeScheduled, withStatus(LSCompleted))
+	return database.InTx(ctx, s.uow, func(ctx context.Context) (Lesson, error) {
+		lesson, err := s.changeLesson(ctx, id, mustBeScheduled, withStatus(LSCompleted))
 		if err != nil {
-			return err
+			return Lesson{}, err
 		}
-		return s.chargeLesson(ctx, lesson)
+		return lesson, s.chargeLesson(ctx, lesson)
 	})
-	if err != nil {
-		return Lesson{}, err
-	}
-	return lesson, nil
 }
 
 func (s *service) CancelLesson(ctx context.Context, id int64, cancelledBy CancelledBy) (Lesson, error) {
@@ -527,25 +468,19 @@ func (s *service) NoShowLesson(ctx context.Context, id int64) (Lesson, error) {
 // ReopenLesson undoes a completed, cancelled or no-show lesson, and voids its
 // charge if it has one
 func (s *service) ReopenLesson(ctx context.Context, id int64) (Lesson, error) {
-	var lesson Lesson
-	err := s.uow.Do(ctx, func(ctx context.Context) error {
-		var err error
-		lesson, err = s.changeLesson(ctx, id, mustNotBeScheduled, withStatus(LSScheduled))
+	return database.InTx(ctx, s.uow, func(ctx context.Context) (Lesson, error) {
+		lesson, err := s.changeLesson(ctx, id, mustNotBeScheduled, withStatus(LSScheduled))
 		if err != nil {
-			return err
+			return Lesson{}, err
 		}
-		return s.billing.VoidLessonCharge(ctx, id)
+		return lesson, s.billing.VoidLessonCharge(ctx, id)
 	})
-	if err != nil {
-		return Lesson{}, err
-	}
-	return lesson, nil
 }
 
 // ChangeLessonFormat keeps the lesson's link and address, in case it's switched back
 func (s *service) ChangeLessonFormat(ctx context.Context, id int64, format LessonFormat) (Lesson, error) {
 	return s.changeLesson(ctx, id, mustBeScheduled, UpdateLessonInput{
-		Format: optional.Optional[LessonFormat]{Value: &format, IsSet: true},
+		Format: optional.Of(format),
 	})
 }
 
@@ -553,24 +488,16 @@ func (s *service) ChangeLessonFormat(ctx context.Context, id int64, format Lesso
 // that one ran long. It doesn't change the charge, because rates are per lesson
 func (s *service) ChangeLessonDuration(ctx context.Context, id int64, durationMins int32) (Lesson, error) {
 	return s.changeLesson(ctx, id, anyStatus, UpdateLessonInput{
-		DurationMins: optional.Optional[int32]{Value: &durationMins, IsSet: true},
+		DurationMins: optional.Of(durationMins),
 	})
 }
 
 func (s *service) SetLessonOnlineLink(ctx context.Context, lessonId int64, link string) error {
-	_, err := s.repo.UpdateLessonOnlineMeetingLink(ctx, lessonId, link)
-	if errors.Is(err, ErrOnlineLinkNotFound) {
-		_, err = s.repo.CreateLessonOnlineMeetingLink(ctx, lessonId, link)
-	}
-	return err
+	return s.repo.SetLessonOnlineLink(ctx, lessonId, link)
 }
 
 func (s *service) SetLessonAddress(ctx context.Context, lessonId int64, address Address) error {
-	_, err := s.repo.UpdateLessonAddress(ctx, replaceAddress(lessonId, address))
-	if errors.Is(err, ErrAddressNotFound) {
-		_, err = s.repo.CreateLessonAddress(ctx, lessonId, address)
-	}
-	return err
+	return s.repo.SetLessonAddress(ctx, lessonId, address)
 }
 
 // UpdateLessonNotes works whatever the lesson's status. Nil clears the notes
@@ -625,23 +552,16 @@ func (s *service) chargeLesson(ctx context.Context, lesson Lesson) error {
 	return s.billing.ChargeLesson(ctx, lesson.ID, lesson.StudentID, lesson.ScheduledDate.In(location))
 }
 
-// addLessonLocation saves a new lesson's link and address, if there are any,
-// and adds them to lesson. Call it in the unit of work that creates the lesson
-func (s *service) addLessonLocation(ctx context.Context, lesson *Lesson, link *string, address *Address) error {
+// setLessonLocation saves a new lesson's link and address, if there are any.
+// Call it in the unit of work that creates the lesson
+func (s *service) setLessonLocation(ctx context.Context, lessonId int64, link *string, address *Address) error {
 	if link != nil {
-		saved, err := s.repo.CreateLessonOnlineMeetingLink(ctx, lesson.ID, *link)
-		if err != nil {
+		if err := s.repo.SetLessonOnlineLink(ctx, lessonId, *link); err != nil {
 			return err
 		}
-		lesson.OnlineLink = &saved
 	}
-
 	if address != nil {
-		saved, err := s.repo.CreateLessonAddress(ctx, lesson.ID, *address)
-		if err != nil {
-			return err
-		}
-		lesson.Address = &saved
+		return s.repo.SetLessonAddress(ctx, lessonId, *address)
 	}
 	return nil
 }
@@ -651,26 +571,19 @@ func (s *service) addLessonLocation(ctx context.Context, lesson *Lesson, link *s
 // lesson wait, so it checks the new status and not an old one
 func (s *service) changeLesson(ctx context.Context, id int64, check func(LessonStatus) error, update UpdateLessonInput) (Lesson, error) {
 	update.ID = id
-
-	var lesson Lesson
-	err := s.uow.Do(ctx, func(ctx context.Context) error {
-		current, err := s.repo.GetLessonForUpdate(ctx, id)
+	return database.InTx(ctx, s.uow, func(ctx context.Context) (Lesson, error) {
+		status, err := s.repo.LockLesson(ctx, id)
 		if err != nil {
-			return err
+			return Lesson{}, err
 		}
-		if err := check(current.Status); err != nil {
-			return err
+		if err := check(status); err != nil {
+			return Lesson{}, err
 		}
-		if _, err := s.repo.UpdateLesson(ctx, update); err != nil {
-			return err
+		if err := s.repo.UpdateLesson(ctx, update); err != nil {
+			return Lesson{}, err
 		}
-		lesson, err = s.repo.GetLesson(ctx, id)
-		return err
+		return s.repo.GetLesson(ctx, id)
 	})
-	if err != nil {
-		return Lesson{}, err
-	}
-	return lesson, nil
 }
 
 // The status rules: a scheduled lesson can be changed, completed, cancelled or
@@ -693,9 +606,7 @@ func mustNotBeScheduled(status LessonStatus) error {
 func anyStatus(LessonStatus) error { return nil }
 
 func withStatus(status LessonStatus) UpdateLessonInput {
-	return UpdateLessonInput{
-		Status: optional.Optional[LessonStatus]{Value: &status, IsSet: true},
-	}
+	return UpdateLessonInput{Status: optional.Of(status)}
 }
 
 func cancelledStatus(cancelledBy CancelledBy) (LessonStatus, error) {

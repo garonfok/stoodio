@@ -1,6 +1,7 @@
 package schedules
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
@@ -13,96 +14,45 @@ import (
 
 var statePattern = regexp.MustCompile(`^[A-Z]{2}$`)
 
+// cmp.Or returns the first error, or nil if there are none
+
 func (r CreateScheduleRequest) Validate() error {
-	if r.StudentID == uuid.Nil {
-		return errors.New("student_id is required")
-	}
-	if _, err := toDBDayOfWeek(r.DayOfWeek); err != nil {
-		return err
-	}
-	if _, err := time.Parse("15:04", r.StartTime); err != nil {
-		return errors.New("start_time must look like 16:30")
-	}
-	if err := checkTimezone(r.Timezone); err != nil {
-		return err
-	}
-	if r.DurationMins != nil && *r.DurationMins <= 0 {
-		return errors.New("duration_mins must be greater than 0")
-	}
-	if _, err := toDBLessonFormat(r.Format); err != nil {
-		return err
-	}
-	if r.DefaultOnlineLink != nil {
-		if err := checkLink("default_online_link", *r.DefaultOnlineLink); err != nil {
-			return err
-		}
-	}
-	if r.DefaultAddress != nil {
-		return r.DefaultAddress.Validate()
-	}
-	return nil
+	return cmp.Or(
+		checkStudentID(r.StudentID),
+		checkDayOfWeek(r.DayOfWeek),
+		checkStartTime(r.StartTime),
+		checkTimezone(r.Timezone),
+		checkIfSent(r.DurationMins, checkDuration),
+		checkLessonFormat(r.Format),
+		checkLink("default_online_link", r.DefaultOnlineLink),
+		checkIfSent(r.DefaultAddress, AddressBody.Validate),
+	)
 }
 
 func (r PatchScheduleRequest) Validate() error {
-	if !r.DayOfWeek.IsSet && !r.StartTime.IsSet && !r.Timezone.IsSet && !r.DurationMins.IsSet && !r.Format.IsSet {
+	if r == (PatchScheduleRequest{}) {
 		return errors.New("request must set at least one field")
 	}
-	if r.DayOfWeek.IsSet {
-		if _, err := toDBDayOfWeek(r.DayOfWeek.ValueOr("")); err != nil {
-			return err
-		}
-	}
-	if r.StartTime.IsSet {
-		if _, err := time.Parse("15:04", r.StartTime.ValueOr("")); err != nil {
-			return errors.New("start_time must look like 16:30")
-		}
-	}
-	if r.Timezone.IsSet {
-		if err := checkTimezone(r.Timezone.ValueOr("")); err != nil {
-			return err
-		}
-	}
-	if r.DurationMins.IsSet && r.DurationMins.ValueOr(0) <= 0 {
-		return errors.New("duration_mins must be greater than 0")
-	}
-	if r.Format.IsSet {
-		if _, err := toDBLessonFormat(r.Format.ValueOr("")); err != nil {
-			return err
-		}
-	}
-	return nil
+	return cmp.Or(
+		r.DayOfWeek.Check(checkDayOfWeek),
+		r.StartTime.Check(checkStartTime),
+		r.Timezone.Check(checkTimezone),
+		r.DurationMins.Check(checkDuration),
+		r.Format.Check(checkLessonFormat),
+	)
 }
 
 func (r CreateLessonRequest) Validate() error {
-	if r.StudentID == uuid.Nil {
-		return errors.New("student_id is required")
-	}
-	if r.ScheduledDate.IsZero() {
-		return errors.New("scheduled_date is required")
-	}
-	if err := checkTimezone(r.Timezone); err != nil {
-		return err
-	}
-	if r.DurationMins != nil && *r.DurationMins <= 0 {
-		return errors.New("duration_mins must be greater than 0")
-	}
-	if r.Status != nil {
-		if _, err := toDBLessonStatus(*r.Status); err != nil {
-			return err
-		}
-	}
-	if _, err := toDBLessonFormat(r.Format); err != nil {
-		return err
-	}
-	if r.OnlineLink != nil {
-		if err := checkLink("online_link", *r.OnlineLink); err != nil {
-			return err
-		}
-	}
-	if r.Address != nil {
-		return r.Address.Validate()
-	}
-	return nil
+	return cmp.Or(
+		checkStudentID(r.StudentID),
+		checkScheduledDate(r.ScheduledDate),
+		checkTimezone(r.Timezone),
+		checkIfSent(r.DurationMins, checkDuration),
+		checkIfSent(r.Status, checkLessonStatus),
+		checkLessonFormat(r.Format),
+		checkLink("online_link", r.OnlineLink),
+		checkIfSent(r.Address, AddressBody.Validate),
+	)
 }
 
 func (r CreateLessonsForMonthRequest) Validate() error {
@@ -116,10 +66,7 @@ func (r CreateLessonsForMonthRequest) Validate() error {
 }
 
 func (r RescheduleLessonRequest) Validate() error {
-	if r.ScheduledDate.IsZero() {
-		return errors.New("scheduled_date is required")
-	}
-	return nil
+	return checkScheduledDate(r.ScheduledDate)
 }
 
 func (r CancelLessonRequest) Validate() error {
@@ -131,15 +78,11 @@ func (r CancelFutureLessonsRequest) Validate() error {
 }
 
 func (r ChangeLessonFormatRequest) Validate() error {
-	_, err := toDBLessonFormat(r.Format)
-	return err
+	return checkLessonFormat(r.Format)
 }
 
 func (r ChangeLessonDurationRequest) Validate() error {
-	if r.DurationMins <= 0 {
-		return errors.New("duration_mins must be greater than 0")
-	}
-	return nil
+	return checkDuration(r.DurationMins)
 }
 
 func (r UpdateLessonNotesRequest) Validate() error {
@@ -153,7 +96,7 @@ func (r UpdateLessonNotesRequest) Validate() error {
 }
 
 func (r SetOnlineLinkRequest) Validate() error {
-	return checkLink("link", r.Link)
+	return checkLink("link", &r.Link)
 }
 
 func (a AddressBody) Validate() error {
@@ -169,6 +112,76 @@ func (a AddressBody) Validate() error {
 	return nil
 }
 
+// checkIfSent runs check unless value is nil
+func checkIfSent[T any](value *T, check func(T) error) error {
+	if value == nil {
+		return nil
+	}
+	return check(*value)
+}
+
+func checkStudentID(id uuid.UUID) error {
+	if id == uuid.Nil {
+		return errors.New("student_id is required")
+	}
+	return nil
+}
+
+func checkDayOfWeek(day DayOfWeek) error {
+	if _, ok := weekdays[day]; !ok {
+		return fmt.Errorf("unknown day of week: %q", day)
+	}
+	return nil
+}
+
+func checkStartTime(startTime string) error {
+	if _, err := time.Parse("15:04", startTime); err != nil {
+		return errors.New("start_time must look like 16:30")
+	}
+	return nil
+}
+
+func checkScheduledDate(date time.Time) error {
+	if date.IsZero() {
+		return errors.New("scheduled_date is required")
+	}
+	return nil
+}
+
+func checkDuration(mins int32) error {
+	if mins <= 0 {
+		return errors.New("duration_mins must be greater than 0")
+	}
+	return nil
+}
+
+func checkLessonFormat(format LessonFormat) error {
+	switch format {
+	case FormatInPerson, FormatOnline:
+		return nil
+	default:
+		return fmt.Errorf("unknown lesson format: %q", format)
+	}
+}
+
+func checkLessonStatus(status LessonStatus) error {
+	switch status {
+	case LSScheduled, LSCompleted, LSCancelledByStudent, LSCancelledByTeacher, LSNoShow:
+		return nil
+	default:
+		return fmt.Errorf("unknown lesson status: %q", status)
+	}
+}
+
+func checkCancelledBy(cancelledBy CancelledBy) error {
+	switch cancelledBy {
+	case CancelledByStudent, CancelledByTeacher:
+		return nil
+	default:
+		return errors.New("cancelled_by must be student or teacher")
+	}
+}
+
 // checkTimezone rejects "" and "Local" itself, because time.LoadLocation
 // accepts them as UTC and the server's own timezone
 func checkTimezone(timezone string) error {
@@ -182,17 +195,13 @@ func checkTimezone(timezone string) error {
 }
 
 // checkLink only allows web links, so the UI can safely open them
-func checkLink(field string, link string) error {
-	parsed, err := url.Parse(link)
+func checkLink(field string, link *string) error {
+	if link == nil {
+		return nil
+	}
+	parsed, err := url.Parse(*link)
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
 		return fmt.Errorf("%s must be a full link, e.g. https://zoom.us/j/123", field)
-	}
-	return nil
-}
-
-func checkCancelledBy(cancelledBy CancelledBy) error {
-	if cancelledBy != CancelledByStudent && cancelledBy != CancelledByTeacher {
-		return errors.New("cancelled_by must be student or teacher")
 	}
 	return nil
 }

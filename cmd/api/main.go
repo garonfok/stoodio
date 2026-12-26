@@ -56,42 +56,17 @@ func run() error {
 		return fmt.Errorf("failed to ping database: %v", err)
 	}
 
-	mux := http.NewServeMux()
+	uow := database.NewUoWManager(pool)
+	studentService := students.NewService(students.NewRepository(pool), uow)
+	paymentService := payments.NewService(payments.NewRepository(pool), uow, studentService)
+	scheduleService := schedules.NewService(schedules.NewRepository(pool), uow, studentService, paymentService)
 
-	studentService := mountStudentModule(mux, pool)
-	paymentService := mountPaymentModule(mux, pool, studentService)
-	mountScheduleModule(mux, pool, studentService, paymentService)
+	mux := http.NewServeMux()
+	students.NewHandler(studentService).RegisterRoutes(mux)
+	payments.NewHandler(paymentService).RegisterRoutes(mux)
+	schedules.NewHandler(scheduleService).RegisterRoutes(mux)
 
 	return serve(mux, ":8080")
-}
-
-func mountStudentModule(mux *http.ServeMux, pool *pgxpool.Pool) students.Service {
-	uowManager := database.NewUoWManager(pool)
-	repository := students.NewRepository(pool)
-	service := students.NewService(repository, uowManager)
-	handler := students.NewHandler(service)
-
-	handler.RegisterRoutes(mux)
-	return service
-}
-
-func mountPaymentModule(mux *http.ServeMux, pool *pgxpool.Pool, studentService students.Service) payments.Service {
-	uowManager := database.NewUoWManager(pool)
-	repository := payments.NewRepository(pool)
-	service := payments.NewService(repository, uowManager, studentService)
-	handler := payments.NewHandler(service)
-
-	handler.RegisterRoutes(mux)
-	return service
-}
-
-func mountScheduleModule(mux *http.ServeMux, pool *pgxpool.Pool, studentService students.Service, paymentService payments.Service) {
-	uowManager := database.NewUoWManager(pool)
-	repository := schedules.NewRepository(pool)
-	service := schedules.NewService(repository, uowManager, studentService, paymentService)
-	handler := schedules.NewHandler(service)
-
-	handler.RegisterRoutes(mux)
 }
 
 func serve(handler http.Handler, addr string) error {

@@ -1,7 +1,8 @@
 package payments
 
 import (
-	httpx "api/internal/platform"
+	"api/internal/platform/httpx"
+	"api/internal/platform/list"
 	"context"
 	"errors"
 	"log/slog"
@@ -93,7 +94,6 @@ func (h *Handler) handleCreateBillingProfile(w http.ResponseWriter, r *http.Requ
 		h.writeError(w, r, err, "Failed to create billing profile")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusCreated, BillingProfileResponse(profile))
 }
 
@@ -108,7 +108,6 @@ func (h *Handler) handleGetStudentBillingProfile(w http.ResponseWriter, r *http.
 		h.writeError(w, r, err, "Failed to get billing profile")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, BillingProfileResponse(profile))
 }
 
@@ -131,7 +130,6 @@ func (h *Handler) handlePatchBillingProfile(w http.ResponseWriter, r *http.Reque
 		h.writeError(w, r, err, "Failed to update billing profile")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, BillingProfileResponse(profile))
 }
 
@@ -173,7 +171,6 @@ func (h *Handler) handleAddPaymentMethod(w http.ResponseWriter, r *http.Request)
 		h.writeError(w, r, err, "Failed to add payment method")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusCreated, toPaymentMethodResponse(method))
 }
 
@@ -188,12 +185,7 @@ func (h *Handler) handleListPaymentMethods(w http.ResponseWriter, r *http.Reques
 		h.writeError(w, r, err, "Failed to list payment methods")
 		return
 	}
-
-	response := make([]PaymentMethodResponse, 0, len(methods))
-	for _, method := range methods {
-		response = append(response, toPaymentMethodResponse(method))
-	}
-	httpx.WriteJSON(w, r, http.StatusOK, response)
+	httpx.WriteJSON(w, r, http.StatusOK, list.Map(methods, toPaymentMethodResponse))
 }
 
 func (h *Handler) handleUpdatePaymentMethod(w http.ResponseWriter, r *http.Request) {
@@ -259,7 +251,6 @@ func (h *Handler) handleRecordPayment(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err, "Failed to record payment")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusCreated, toPaymentResponse(payment))
 }
 
@@ -288,7 +279,6 @@ func (h *Handler) handlePatchPayment(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err, "Failed to update payment")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, toPaymentResponse(payment))
 }
 
@@ -319,12 +309,7 @@ func (h *Handler) handleListStudentPayments(w http.ResponseWriter, r *http.Reque
 		h.writeError(w, r, err, "Failed to list student's payments")
 		return
 	}
-
-	response := make([]PaymentResponse, 0, len(payments))
-	for _, payment := range payments {
-		response = append(response, toPaymentResponse(payment))
-	}
-	httpx.WriteJSON(w, r, http.StatusOK, response)
+	httpx.WriteJSON(w, r, http.StatusOK, list.Map(payments, toPaymentResponse))
 }
 
 // ---------------------------------------------------------------------------
@@ -354,7 +339,6 @@ func (h *Handler) handleAddCharge(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err, "Failed to add charge")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusCreated, toChargeResponse(charge))
 }
 
@@ -378,7 +362,6 @@ func (h *Handler) handleReplaceCharge(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err, "Failed to replace charge")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusCreated, toChargeResponse(charge))
 }
 
@@ -393,7 +376,6 @@ func (h *Handler) handleVoidCharge(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err, "Failed to void charge")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, toChargeResponse(charge))
 }
 
@@ -408,12 +390,7 @@ func (h *Handler) handleListStudentCharges(w http.ResponseWriter, r *http.Reques
 		h.writeError(w, r, err, "Failed to list student's charges")
 		return
 	}
-
-	response := make([]ChargeResponse, 0, len(charges))
-	for _, charge := range charges {
-		response = append(response, toChargeResponse(charge))
-	}
-	httpx.WriteJSON(w, r, http.StatusOK, response)
+	httpx.WriteJSON(w, r, http.StatusOK, list.Map(charges, toChargeResponse))
 }
 
 // ---------------------------------------------------------------------------
@@ -431,7 +408,6 @@ func (h *Handler) handleGetStudentBalance(w http.ResponseWriter, r *http.Request
 		h.writeError(w, r, err, "Failed to get student's balance")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, toAccountBalanceResponse(balance))
 }
 
@@ -441,12 +417,7 @@ func (h *Handler) handleListBalances(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err, "Failed to list balances")
 		return
 	}
-
-	response := make([]AccountBalanceResponse, 0, len(balances))
-	for _, balance := range balances {
-		response = append(response, toAccountBalanceResponse(balance))
-	}
-	httpx.WriteJSON(w, r, http.StatusOK, response)
+	httpx.WriteJSON(w, r, http.StatusOK, list.Map(balances, toAccountBalanceResponse))
 }
 
 // ---------------------------------------------------------------------------
@@ -466,7 +437,6 @@ func (h *Handler) respondWithPayment(w http.ResponseWriter, r *http.Request, act
 		h.writeError(w, r, err, msg)
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, toPaymentResponse(payment))
 }
 
@@ -501,19 +471,7 @@ func toPaymentMethodResponse(method PaymentMethod) PaymentMethodResponse {
 }
 
 func toPaymentResponse(payment Payment) PaymentResponse {
-	return PaymentResponse{
-		ID:                payment.ID,
-		StudentID:         payment.StudentID,
-		AmountCents:       payment.AmountCents,
-		Method:            payment.Method,
-		Status:            payment.Status,
-		ExternalReference: payment.ExternalReference,
-		ReceivedAt:        payment.ReceivedAt,
-		SettledAt:         payment.SettledAt,
-		CreatedAt:         payment.CreatedAt,
-		UpdatedAt:         payment.UpdatedAt,
-		VoidedAt:          payment.VoidedAt,
-	}
+	return PaymentResponse(payment)
 }
 
 func toChargeResponse(charge Charge) ChargeResponse {

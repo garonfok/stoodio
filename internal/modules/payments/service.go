@@ -2,6 +2,7 @@ package payments
 
 import (
 	"api/internal/platform/database"
+	"api/internal/platform/list"
 	"cmp"
 	"context"
 	"errors"
@@ -86,7 +87,7 @@ func (s *service) GetBillingProfile(ctx context.Context, studentId uuid.UUID) (B
 // UpdateBillingProfile only affects new charges. A new rate doesn't change
 // lessons that were already charged
 func (s *service) UpdateBillingProfile(ctx context.Context, input UpdateBillingProfileInput) (BillingProfile, error) {
-	if input.PreferredPaymentMethodID.IsPresent() {
+	if input.PreferredPaymentMethodID.Value != nil {
 		methods, err := s.repo.ListPaymentMethods(ctx, input.ID)
 		if err != nil {
 			return BillingProfile{}, err
@@ -115,13 +116,14 @@ func (s *service) AddPaymentMethod(ctx context.Context, input AddPaymentMethodIn
 		return PaymentMethod{}, ErrInvalidPaymentMethodDetails
 	}
 
-	var method PaymentMethod
-	err := s.uow.Do(ctx, func(ctx context.Context) error {
-		var err error
-		method, err = s.repo.CreatePaymentMethod(ctx, input.BillingProfileID, input.Method)
+	return database.InTx(ctx, s.uow, func(ctx context.Context) (PaymentMethod, error) {
+		method, err := s.repo.CreatePaymentMethod(ctx, input.BillingProfileID, input.Method)
 		if err != nil {
-			return err
+			return PaymentMethod{}, err
 		}
+		method.Zelle = input.Zelle
+		method.PaypalHandle = input.PaypalHandle
+		method.VenmoUsername = input.VenmoUsername
 
 		switch input.Method {
 		case TMZelle:
@@ -131,16 +133,8 @@ func (s *service) AddPaymentMethod(ctx context.Context, input AddPaymentMethodIn
 		case TMVenmo:
 			err = s.repo.CreateVenmoDetails(ctx, method.ID, *input.VenmoUsername)
 		}
-		return err
+		return method, err
 	})
-	if err != nil {
-		return PaymentMethod{}, err
-	}
-
-	method.Zelle = input.Zelle
-	method.PaypalHandle = input.PaypalHandle
-	method.VenmoUsername = input.VenmoUsername
-	return method, nil
 }
 
 func (s *service) ListPaymentMethods(ctx context.Context, billingProfileId uuid.UUID) ([]PaymentMethod, error) {
@@ -206,9 +200,9 @@ func (s *service) RecordPayment(ctx context.Context, input RecordPaymentInput) (
 		StudentID:         input.StudentID,
 		AmountCents:       input.AmountCents,
 		Method:            input.Method,
-		Status:            &status,
+		Status:            status,
 		ExternalReference: input.ExternalReference,
-		ReceivedAt:        &receivedAt,
+		ReceivedAt:        receivedAt,
 		SettledAt:         settledAt,
 	})
 	if err != nil {
@@ -319,13 +313,12 @@ func (s *service) ListChargesByStudent(ctx context.Context, studentId uuid.UUID)
 // ReplaceCharge voids a charge and adds a new one for the same thing, because
 // charges can't be edited
 func (s *service) ReplaceCharge(ctx context.Context, input ReplaceChargeInput) (Charge, error) {
-	var replacement Charge
-	err := s.uow.Do(ctx, func(ctx context.Context) error {
-		old, err := s.voidCharge(ctx, input.ID)
+	return database.InTx(ctx, s.uow, func(ctx context.Context) (Charge, error) {
+		old, err := s.VoidCharge(ctx, input.ID)
 		if err != nil {
-			return err
+			return Charge{}, err
 		}
-		replacement, err = s.repo.CreateCharge(ctx, CreateChargeInput{
+		return s.repo.CreateCharge(ctx, CreateChargeInput{
 			StudentID:   old.StudentID,
 			AmountCents: input.AmountCents,
 			Description: input.Description,
@@ -333,16 +326,16 @@ func (s *service) ReplaceCharge(ctx context.Context, input ReplaceChargeInput) (
 			SourceID:    old.SourceID,
 			ChargeDate:  old.ChargeDate,
 		})
-		return err
 	})
-	if err != nil {
-		return Charge{}, err
-	}
-	return replacement, nil
 }
 
+// VoidCharge looks the charge up first, to tell a wrong id from a charge that's
+// already voided
 func (s *service) VoidCharge(ctx context.Context, id uuid.UUID) (Charge, error) {
-	return s.voidCharge(ctx, id)
+	if _, err := s.repo.GetCharge(ctx, id); err != nil {
+		return Charge{}, err
+	}
+	return s.repo.VoidCharge(ctx, id, time.Now())
 }
 
 // ---------------------------------------------------------------------------
@@ -365,10 +358,9 @@ func (s *service) ListAccountBalances(ctx context.Context) ([]AccountBalance, er
 		return nil, err
 	}
 
-	balances := make([]AccountBalance, 0, len(students))
-	for _, student := range students {
-		balances = append(balances, toAccountBalance(student.StudentID, student.Totals))
-	}
+	balances := list.Map(students, func(student StudentLedgerTotals) AccountBalance {
+		return toAccountBalance(student.StudentID, student.Totals)
+	})
 	slices.SortStableFunc(balances, func(a, b AccountBalance) int {
 		return cmp.Compare(b.BalanceCents, a.BalanceCents)
 	})
@@ -466,15 +458,6 @@ func (s *service) getActivePayment(ctx context.Context, id uuid.UUID) (Payment, 
 		return Payment{}, ErrPaymentNotActive
 	}
 	return payment, nil
-}
-
-// voidCharge looks the charge up first, to tell a wrong id from a charge that's
-// already voided
-func (s *service) voidCharge(ctx context.Context, id uuid.UUID) (Charge, error) {
-	if _, err := s.repo.GetCharge(ctx, id); err != nil {
-		return Charge{}, err
-	}
-	return s.repo.VoidCharge(ctx, id, time.Now())
 }
 
 func lessonSourceID(lessonId int64) string {

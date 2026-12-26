@@ -1,5 +1,5 @@
 -- name: CreateStudent :one
--- Inserts a new student and returns the created record
+-- Inserts a new student and returns its id
 INSERT INTO
   students.students (first_name, last_name, instrument, email)
 VALUES
@@ -10,12 +10,7 @@ VALUES
     sqlc.arg (email)
   )
 RETURNING
-  id,
-  first_name,
-  last_name,
-  instrument,
-  email,
-  created_at;
+  id;
 
 -- name: CreateStudentStatus :one
 -- Inserts a new student status and returns the created record
@@ -24,7 +19,9 @@ INSERT INTO
 VALUES
   (sqlc.arg (student_id), sqlc.arg (is_active))
 RETURNING
-  *;
+  student_id,
+  is_active,
+  created_at;
 
 -- name: CreateParent :one
 -- Inserts a new parent and returns the created record
@@ -64,28 +61,10 @@ WHERE
   s.id = sqlc.arg (id)
   AND s.deleted_at IS NULL;
 
--- name: GetStudentStatus :one
--- Retrieves the status of a student
-SELECT
-  *
-FROM
-  students.student_status_history
-WHERE
-  student_id = sqlc.arg (student_id)
-ORDER BY
-  created_at DESC,
-  id DESC
-LIMIT
-  1;
-
 -- name: ListParentsByStudent :many
 -- Retrieves parents for a specific student
 SELECT
-  p.id,
-  p.first_name,
-  p.last_name,
-  p.email,
-  p.phone_number
+  p.*
 FROM
   students.parents p
   JOIN students.students_parents sp ON p.id = sp.parent_id
@@ -112,39 +91,16 @@ ORDER BY
   s.last_name ASC NULLS LAST,
   s.first_name ASC;
 
--- name: ListDeletedStudents :many
--- For an undo / archive view; only soft-deleted students
-SELECT
-  id,
-  first_name,
-  last_name,
-  instrument,
-  email,
-  created_at,
-  deleted_at
-FROM
-  students.students
-WHERE
-  deleted_at IS NOT NULL
-ORDER BY
-  deleted_at DESC;
-
 -- name: UpdateStudent :one
--- Updates a student's information and returns the updated record
+-- Updates a student's information. Null leaves a required field as it is
 UPDATE students.students
 SET
-  first_name = CASE
-    WHEN sqlc.arg (update_first_name)::BOOLEAN THEN sqlc.arg (first_name)::TEXT
-    ELSE first_name
-  END,
+  first_name = COALESCE(sqlc.narg (first_name), first_name),
   last_name = CASE
     WHEN sqlc.arg (update_last_name)::BOOLEAN THEN sqlc.narg (last_name)::TEXT
     ELSE last_name
   END,
-  instrument = CASE
-    WHEN sqlc.arg (update_instrument)::BOOLEAN THEN sqlc.arg (instrument)::TEXT
-    ELSE instrument
-  END,
+  instrument = COALESCE(sqlc.narg (instrument), instrument),
   email = CASE
     WHEN sqlc.arg (update_email)::BOOLEAN THEN sqlc.narg (email)::TEXT
     ELSE email
@@ -153,12 +109,7 @@ WHERE
   id = sqlc.arg (id)
   AND deleted_at IS NULL
 RETURNING
-  id,
-  first_name,
-  last_name,
-  instrument,
-  email,
-  created_at;
+  id;
 
 -- name: DeleteStudent :one
 -- Soft-deletes a student; schedules and payments keep resolvable soft links
@@ -169,33 +120,14 @@ WHERE
   id = sqlc.arg (id)
   AND deleted_at IS NULL
 RETURNING
-  id,
-  deleted_at;
-
--- name: RestoreStudent :one
--- Reverses a soft delete; returns nothing if the student wasn't deleted
-UPDATE students.students
-SET
-  deleted_at = NULL
-WHERE
-  id = sqlc.arg (id)
-  AND deleted_at IS NOT NULL
-RETURNING
-  id,
-  first_name,
-  last_name,
-  instrument,
-  email,
-  created_at;
+  id;
 
 -- name: UpdateParent :one
--- Updates a parent's information and returns the updated record
+-- Updates a parent's information and returns the updated record. Null leaves
+-- a required field as it is
 UPDATE students.parents
 SET
-  first_name = CASE
-    WHEN sqlc.arg (update_first_name)::BOOLEAN THEN sqlc.arg (first_name)::TEXT
-    ELSE first_name
-  END,
+  first_name = COALESCE(sqlc.narg (first_name), first_name),
   last_name = CASE
     WHEN sqlc.arg (update_last_name)::BOOLEAN THEN sqlc.narg (last_name)::TEXT
     ELSE last_name
@@ -211,15 +143,11 @@ SET
 WHERE
   id = sqlc.arg (id)
 RETURNING
-  id,
-  first_name,
-  last_name,
-  email,
-  phone_number;
+  *;
 
 -- name: DeleteStudentParent :one
 -- Unlinks a parent from a student, removing the parent if no other student references them
--- Returns the number of links removed
+-- Returns no rows if the parent isn't linked to the student
 WITH
   unlinked AS (
     DELETE FROM students.students_parents AS link
@@ -244,6 +172,6 @@ WITH
       )
   )
 SELECT
-  count(*)
+  parent_id
 FROM
   unlinked;

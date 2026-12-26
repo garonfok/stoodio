@@ -63,12 +63,7 @@ VALUES
     $4
   )
 RETURNING
-  id,
-  first_name,
-  last_name,
-  instrument,
-  email,
-  created_at
+  id
 `
 
 type CreateStudentParams struct {
@@ -78,33 +73,17 @@ type CreateStudentParams struct {
 	Email      *string `json:"email"`
 }
 
-type CreateStudentRow struct {
-	ID         uuid.UUID `json:"id"`
-	FirstName  string    `json:"first_name"`
-	LastName   *string   `json:"last_name"`
-	Instrument string    `json:"instrument"`
-	Email      *string   `json:"email"`
-	CreatedAt  time.Time `json:"created_at"`
-}
-
-// Inserts a new student and returns the created record
-func (q *Queries) CreateStudent(ctx context.Context, arg CreateStudentParams) (CreateStudentRow, error) {
+// Inserts a new student and returns its id
+func (q *Queries) CreateStudent(ctx context.Context, arg CreateStudentParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, createStudent,
 		arg.FirstName,
 		arg.LastName,
 		arg.Instrument,
 		arg.Email,
 	)
-	var i CreateStudentRow
-	err := row.Scan(
-		&i.ID,
-		&i.FirstName,
-		&i.LastName,
-		&i.Instrument,
-		&i.Email,
-		&i.CreatedAt,
-	)
-	return i, err
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const createStudentParent = `-- name: CreateStudentParent :exec
@@ -131,7 +110,9 @@ INSERT INTO
 VALUES
   ($1, $2)
 RETURNING
-  id, student_id, is_active, created_at
+  student_id,
+  is_active,
+  created_at
 `
 
 type CreateStudentStatusParams struct {
@@ -139,16 +120,17 @@ type CreateStudentStatusParams struct {
 	IsActive  bool      `json:"is_active"`
 }
 
+type CreateStudentStatusRow struct {
+	StudentID uuid.UUID `json:"student_id"`
+	IsActive  bool      `json:"is_active"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 // Inserts a new student status and returns the created record
-func (q *Queries) CreateStudentStatus(ctx context.Context, arg CreateStudentStatusParams) (StudentsStudentStatusHistory, error) {
+func (q *Queries) CreateStudentStatus(ctx context.Context, arg CreateStudentStatusParams) (CreateStudentStatusRow, error) {
 	row := q.db.QueryRow(ctx, createStudentStatus, arg.StudentID, arg.IsActive)
-	var i StudentsStudentStatusHistory
-	err := row.Scan(
-		&i.ID,
-		&i.StudentID,
-		&i.IsActive,
-		&i.CreatedAt,
-	)
+	var i CreateStudentStatusRow
+	err := row.Scan(&i.StudentID, &i.IsActive, &i.CreatedAt)
 	return i, err
 }
 
@@ -160,21 +142,15 @@ WHERE
   id = $1
   AND deleted_at IS NULL
 RETURNING
-  id,
-  deleted_at
+  id
 `
 
-type DeleteStudentRow struct {
-	ID        uuid.UUID  `json:"id"`
-	DeletedAt *time.Time `json:"deleted_at"`
-}
-
 // Soft-deletes a student; schedules and payments keep resolvable soft links
-func (q *Queries) DeleteStudent(ctx context.Context, id uuid.UUID) (DeleteStudentRow, error) {
+func (q *Queries) DeleteStudent(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, deleteStudent, id)
-	var i DeleteStudentRow
-	err := row.Scan(&i.ID, &i.DeletedAt)
-	return i, err
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const deleteStudentParent = `-- name: DeleteStudentParent :one
@@ -202,7 +178,7 @@ WITH
       )
   )
 SELECT
-  count(*)
+  parent_id
 FROM
   unlinked
 `
@@ -213,12 +189,12 @@ type DeleteStudentParentParams struct {
 }
 
 // Unlinks a parent from a student, removing the parent if no other student references them
-// Returns the number of links removed
-func (q *Queries) DeleteStudentParent(ctx context.Context, arg DeleteStudentParentParams) (int64, error) {
+// Returns no rows if the parent isn't linked to the student
+func (q *Queries) DeleteStudentParent(ctx context.Context, arg DeleteStudentParentParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, deleteStudentParent, arg.StudentID, arg.ParentID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var parent_id uuid.UUID
+	err := row.Scan(&parent_id)
+	return parent_id, err
 }
 
 const getStudent = `-- name: GetStudent :one
@@ -264,86 +240,9 @@ func (q *Queries) GetStudent(ctx context.Context, id uuid.UUID) (GetStudentRow, 
 	return i, err
 }
 
-const getStudentStatus = `-- name: GetStudentStatus :one
-SELECT
-  id, student_id, is_active, created_at
-FROM
-  students.student_status_history
-WHERE
-  student_id = $1
-ORDER BY
-  created_at DESC,
-  id DESC
-LIMIT
-  1
-`
-
-// Retrieves the status of a student
-func (q *Queries) GetStudentStatus(ctx context.Context, studentID uuid.UUID) (StudentsStudentStatusHistory, error) {
-	row := q.db.QueryRow(ctx, getStudentStatus, studentID)
-	var i StudentsStudentStatusHistory
-	err := row.Scan(
-		&i.ID,
-		&i.StudentID,
-		&i.IsActive,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const listDeletedStudents = `-- name: ListDeletedStudents :many
-SELECT
-  id,
-  first_name,
-  last_name,
-  instrument,
-  email,
-  created_at,
-  deleted_at
-FROM
-  students.students
-WHERE
-  deleted_at IS NOT NULL
-ORDER BY
-  deleted_at DESC
-`
-
-// For an undo / archive view; only soft-deleted students
-func (q *Queries) ListDeletedStudents(ctx context.Context) ([]StudentsStudent, error) {
-	rows, err := q.db.Query(ctx, listDeletedStudents)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []StudentsStudent{}
-	for rows.Next() {
-		var i StudentsStudent
-		if err := rows.Scan(
-			&i.ID,
-			&i.FirstName,
-			&i.LastName,
-			&i.Instrument,
-			&i.Email,
-			&i.CreatedAt,
-			&i.DeletedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listParentsByStudent = `-- name: ListParentsByStudent :many
 SELECT
-  p.id,
-  p.first_name,
-  p.last_name,
-  p.email,
-  p.phone_number
+  p.id, p.first_name, p.last_name, p.email, p.phone_number
 FROM
   students.parents p
   JOIN students.students_parents sp ON p.id = sp.parent_id
@@ -437,78 +336,30 @@ func (q *Queries) ListStudents(ctx context.Context) ([]ListStudentsRow, error) {
 	return items, nil
 }
 
-const restoreStudent = `-- name: RestoreStudent :one
-UPDATE students.students
-SET
-  deleted_at = NULL
-WHERE
-  id = $1
-  AND deleted_at IS NOT NULL
-RETURNING
-  id,
-  first_name,
-  last_name,
-  instrument,
-  email,
-  created_at
-`
-
-type RestoreStudentRow struct {
-	ID         uuid.UUID `json:"id"`
-	FirstName  string    `json:"first_name"`
-	LastName   *string   `json:"last_name"`
-	Instrument string    `json:"instrument"`
-	Email      *string   `json:"email"`
-	CreatedAt  time.Time `json:"created_at"`
-}
-
-// Reverses a soft delete; returns nothing if the student wasn't deleted
-func (q *Queries) RestoreStudent(ctx context.Context, id uuid.UUID) (RestoreStudentRow, error) {
-	row := q.db.QueryRow(ctx, restoreStudent, id)
-	var i RestoreStudentRow
-	err := row.Scan(
-		&i.ID,
-		&i.FirstName,
-		&i.LastName,
-		&i.Instrument,
-		&i.Email,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const updateParent = `-- name: UpdateParent :one
 UPDATE students.parents
 SET
-  first_name = CASE
-    WHEN $1::BOOLEAN THEN $2::TEXT
-    ELSE first_name
-  END,
+  first_name = COALESCE($1, first_name),
   last_name = CASE
-    WHEN $3::BOOLEAN THEN $4::TEXT
+    WHEN $2::BOOLEAN THEN $3::TEXT
     ELSE last_name
   END,
   email = CASE
-    WHEN $5::BOOLEAN THEN $6::TEXT
+    WHEN $4::BOOLEAN THEN $5::TEXT
     ELSE email
   END,
   phone_number = CASE
-    WHEN $7::BOOLEAN THEN $8::TEXT
+    WHEN $6::BOOLEAN THEN $7::TEXT
     ELSE phone_number
   END
 WHERE
-  id = $9
+  id = $8
 RETURNING
-  id,
-  first_name,
-  last_name,
-  email,
-  phone_number
+  id, first_name, last_name, email, phone_number
 `
 
 type UpdateParentParams struct {
-	UpdateFirstName   bool      `json:"update_first_name"`
-	FirstName         string    `json:"first_name"`
+	FirstName         *string   `json:"first_name"`
 	UpdateLastName    bool      `json:"update_last_name"`
 	LastName          *string   `json:"last_name"`
 	UpdateEmail       bool      `json:"update_email"`
@@ -518,10 +369,10 @@ type UpdateParentParams struct {
 	ID                uuid.UUID `json:"id"`
 }
 
-// Updates a parent's information and returns the updated record
+// Updates a parent's information and returns the updated record. Null leaves
+// a required field as it is
 func (q *Queries) UpdateParent(ctx context.Context, arg UpdateParentParams) (StudentsParent, error) {
 	row := q.db.QueryRow(ctx, updateParent,
-		arg.UpdateFirstName,
 		arg.FirstName,
 		arg.UpdateLastName,
 		arg.LastName,
@@ -545,76 +396,45 @@ func (q *Queries) UpdateParent(ctx context.Context, arg UpdateParentParams) (Stu
 const updateStudent = `-- name: UpdateStudent :one
 UPDATE students.students
 SET
-  first_name = CASE
-    WHEN $1::BOOLEAN THEN $2::TEXT
-    ELSE first_name
-  END,
+  first_name = COALESCE($1, first_name),
   last_name = CASE
-    WHEN $3::BOOLEAN THEN $4::TEXT
+    WHEN $2::BOOLEAN THEN $3::TEXT
     ELSE last_name
   END,
-  instrument = CASE
-    WHEN $5::BOOLEAN THEN $6::TEXT
-    ELSE instrument
-  END,
+  instrument = COALESCE($4, instrument),
   email = CASE
-    WHEN $7::BOOLEAN THEN $8::TEXT
+    WHEN $5::BOOLEAN THEN $6::TEXT
     ELSE email
   END
 WHERE
-  id = $9
+  id = $7
   AND deleted_at IS NULL
 RETURNING
-  id,
-  first_name,
-  last_name,
-  instrument,
-  email,
-  created_at
+  id
 `
 
 type UpdateStudentParams struct {
-	UpdateFirstName  bool      `json:"update_first_name"`
-	FirstName        string    `json:"first_name"`
-	UpdateLastName   bool      `json:"update_last_name"`
-	LastName         *string   `json:"last_name"`
-	UpdateInstrument bool      `json:"update_instrument"`
-	Instrument       string    `json:"instrument"`
-	UpdateEmail      bool      `json:"update_email"`
-	Email            *string   `json:"email"`
-	ID               uuid.UUID `json:"id"`
+	FirstName      *string   `json:"first_name"`
+	UpdateLastName bool      `json:"update_last_name"`
+	LastName       *string   `json:"last_name"`
+	Instrument     *string   `json:"instrument"`
+	UpdateEmail    bool      `json:"update_email"`
+	Email          *string   `json:"email"`
+	ID             uuid.UUID `json:"id"`
 }
 
-type UpdateStudentRow struct {
-	ID         uuid.UUID `json:"id"`
-	FirstName  string    `json:"first_name"`
-	LastName   *string   `json:"last_name"`
-	Instrument string    `json:"instrument"`
-	Email      *string   `json:"email"`
-	CreatedAt  time.Time `json:"created_at"`
-}
-
-// Updates a student's information and returns the updated record
-func (q *Queries) UpdateStudent(ctx context.Context, arg UpdateStudentParams) (UpdateStudentRow, error) {
+// Updates a student's information. Null leaves a required field as it is
+func (q *Queries) UpdateStudent(ctx context.Context, arg UpdateStudentParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, updateStudent,
-		arg.UpdateFirstName,
 		arg.FirstName,
 		arg.UpdateLastName,
 		arg.LastName,
-		arg.UpdateInstrument,
 		arg.Instrument,
 		arg.UpdateEmail,
 		arg.Email,
 		arg.ID,
 	)
-	var i UpdateStudentRow
-	err := row.Scan(
-		&i.ID,
-		&i.FirstName,
-		&i.LastName,
-		&i.Instrument,
-		&i.Email,
-		&i.CreatedAt,
-	)
-	return i, err
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }

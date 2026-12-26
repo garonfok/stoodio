@@ -1,7 +1,8 @@
 package schedules
 
 import (
-	httpx "api/internal/platform"
+	"api/internal/platform/httpx"
+	"api/internal/platform/list"
 	"api/internal/platform/optional"
 	"context"
 	"errors"
@@ -34,46 +35,6 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error, 
 		slog.ErrorContext(r.Context(), msg, "error", err)
 		http.Error(w, msg, http.StatusInternalServerError)
 	}
-}
-
-func toScheduleResponse(schedule Schedule) ScheduleResponse {
-	return ScheduleResponse{
-		ID:                schedule.ID,
-		StudentID:         schedule.StudentID,
-		DayOfWeek:         schedule.DayOfWeek,
-		StartTime:         schedule.StartTime.Format("15:04"),
-		Timezone:          schedule.Timezone,
-		DurationMins:      schedule.DurationMins,
-		Format:            schedule.Format,
-		DefaultOnlineLink: schedule.DefaultOnlineLink,
-		DefaultAddress:    (*AddressBody)(schedule.DefaultAddress),
-	}
-}
-
-func toLessonResponse(lesson Lesson) LessonResponse {
-	return LessonResponse{
-		ID:            lesson.ID,
-		ScheduleID:    lesson.ScheduleID,
-		StudentID:     lesson.StudentID,
-		ScheduledDate: lesson.ScheduledDate,
-		Timezone:      lesson.Timezone,
-		DurationMins:  lesson.DurationMins,
-		Status:        lesson.Status,
-		Notes:         lesson.Notes,
-		Format:        lesson.Format,
-		OnlineLink:    lesson.OnlineLink,
-		Address:       (*AddressBody)(lesson.Address),
-		CreatedAt:     lesson.CreatedAt,
-		UpdatedAt:     lesson.UpdatedAt,
-	}
-}
-
-func toLessonResponses(lessons []Lesson) []LessonResponse {
-	response := make([]LessonResponse, 0, len(lessons))
-	for _, lesson := range lessons {
-		response = append(response, toLessonResponse(lesson))
-	}
-	return response
 }
 
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
@@ -130,7 +91,6 @@ func (h *Handler) handleCreateSchedule(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err, "Failed to create schedule")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusCreated, toScheduleResponse(schedule))
 }
 
@@ -145,7 +105,6 @@ func (h *Handler) handleGetSchedule(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err, "Failed to get schedule")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, toScheduleResponse(schedule))
 }
 
@@ -160,9 +119,9 @@ func (h *Handler) handlePatchSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var startTime optional.Optional[time.Time]
-	if body.StartTime.IsPresent() {
+	if body.StartTime.IsSet {
 		parsed, _ := time.Parse("15:04", *body.StartTime.Value) // Validate already checked it
-		startTime = optional.Optional[time.Time]{Value: &parsed, IsSet: true}
+		startTime = optional.Of(parsed)
 	}
 
 	schedule, err := h.service.UpdateSchedule(r.Context(), UpdateScheduleInput{
@@ -177,7 +136,6 @@ func (h *Handler) handlePatchSchedule(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err, "Failed to update schedule")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, toScheduleResponse(schedule))
 }
 
@@ -250,7 +208,6 @@ func (h *Handler) handleCreateLesson(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err, "Failed to create lesson")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusCreated, toLessonResponse(lesson))
 }
 
@@ -273,7 +230,7 @@ func (h *Handler) handleCreateLessonsForMonth(w http.ResponseWriter, r *http.Req
 	}
 
 	httpx.WriteJSON(w, r, http.StatusOK, CreateLessonsForMonthResponse{
-		Lessons:    toLessonResponses(lessons),
+		Lessons:    list.Map(lessons, toLessonResponse),
 		Incomplete: err != nil,
 	})
 }
@@ -293,8 +250,7 @@ func (h *Handler) handleListLessons(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err, "Failed to list lessons")
 		return
 	}
-
-	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponses(lessons))
+	httpx.WriteJSON(w, r, http.StatusOK, list.Map(lessons, toLessonResponse))
 }
 
 func (h *Handler) handleGetUpcomingLesson(w http.ResponseWriter, r *http.Request) {
@@ -303,7 +259,6 @@ func (h *Handler) handleGetUpcomingLesson(w http.ResponseWriter, r *http.Request
 		h.writeError(w, r, err, "Failed to get upcoming lesson")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
 }
 
@@ -338,7 +293,6 @@ func (h *Handler) handleCancelLesson(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err, "Failed to cancel lesson")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
 }
 
@@ -357,7 +311,6 @@ func (h *Handler) handleRescheduleLesson(w http.ResponseWriter, r *http.Request)
 		h.writeError(w, r, err, "Failed to reschedule lesson")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
 }
 
@@ -376,7 +329,6 @@ func (h *Handler) handleChangeLessonFormat(w http.ResponseWriter, r *http.Reques
 		h.writeError(w, r, err, "Failed to change lesson format")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
 }
 
@@ -395,7 +347,6 @@ func (h *Handler) handleChangeLessonDuration(w http.ResponseWriter, r *http.Requ
 		h.writeError(w, r, err, "Failed to change lesson duration")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
 }
 
@@ -414,7 +365,6 @@ func (h *Handler) handleUpdateLessonNotes(w http.ResponseWriter, r *http.Request
 		h.writeError(w, r, err, "Failed to update lesson notes")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
 }
 
@@ -463,12 +413,7 @@ func (h *Handler) handleListStudentSchedules(w http.ResponseWriter, r *http.Requ
 		h.writeError(w, r, err, "Failed to list student's schedules")
 		return
 	}
-
-	response := make([]ScheduleResponse, 0, len(schedules))
-	for _, schedule := range schedules {
-		response = append(response, toScheduleResponse(schedule))
-	}
-	httpx.WriteJSON(w, r, http.StatusOK, response)
+	httpx.WriteJSON(w, r, http.StatusOK, list.Map(schedules, toScheduleResponse))
 }
 
 func (h *Handler) handleListStudentLessons(w http.ResponseWriter, r *http.Request) {
@@ -482,8 +427,7 @@ func (h *Handler) handleListStudentLessons(w http.ResponseWriter, r *http.Reques
 		h.writeError(w, r, err, "Failed to list student's lessons")
 		return
 	}
-
-	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponses(lessons))
+	httpx.WriteJSON(w, r, http.StatusOK, list.Map(lessons, toLessonResponse))
 }
 
 func (h *Handler) handleGetStudentUpcomingLesson(w http.ResponseWriter, r *http.Request) {
@@ -497,7 +441,6 @@ func (h *Handler) handleGetStudentUpcomingLesson(w http.ResponseWriter, r *http.
 		h.writeError(w, r, err, "Failed to get student's upcoming lesson")
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
 }
 
@@ -538,7 +481,6 @@ func (h *Handler) respondWithLesson(w http.ResponseWriter, r *http.Request, acti
 		h.writeError(w, r, err, msg)
 		return
 	}
-
 	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
 }
 
@@ -550,4 +492,36 @@ func readTimeQuery(w http.ResponseWriter, r *http.Request, name string) (value t
 		return time.Time{}, false
 	}
 	return value, true
+}
+
+func toScheduleResponse(schedule Schedule) ScheduleResponse {
+	return ScheduleResponse{
+		ID:                schedule.ID,
+		StudentID:         schedule.StudentID,
+		DayOfWeek:         schedule.DayOfWeek,
+		StartTime:         schedule.StartTime.Format("15:04"),
+		Timezone:          schedule.Timezone,
+		DurationMins:      schedule.DurationMins,
+		Format:            schedule.Format,
+		DefaultOnlineLink: schedule.DefaultOnlineLink,
+		DefaultAddress:    (*AddressBody)(schedule.DefaultAddress),
+	}
+}
+
+func toLessonResponse(lesson Lesson) LessonResponse {
+	return LessonResponse{
+		ID:            lesson.ID,
+		ScheduleID:    lesson.ScheduleID,
+		StudentID:     lesson.StudentID,
+		ScheduledDate: lesson.ScheduledDate,
+		Timezone:      lesson.Timezone,
+		DurationMins:  lesson.DurationMins,
+		Status:        lesson.Status,
+		Notes:         lesson.Notes,
+		Format:        lesson.Format,
+		OnlineLink:    lesson.OnlineLink,
+		Address:       (*AddressBody)(lesson.Address),
+		CreatedAt:     lesson.CreatedAt,
+		UpdatedAt:     lesson.UpdatedAt,
+	}
 }

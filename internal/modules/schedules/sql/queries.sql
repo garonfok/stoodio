@@ -1,5 +1,5 @@
 -- name: CreateSchedule :one
--- Inserts a new schedule and returns the created record
+-- Inserts a new schedule and returns its id
 INSERT INTO
   schedules.lesson_schedules (
     student_id,
@@ -15,23 +15,24 @@ VALUES
     sqlc.arg (day_of_week),
     sqlc.arg (start_time),
     sqlc.arg (timezone),
-    COALESCE(sqlc.narg (duration_mins), 60),
+    COALESCE(sqlc.narg (duration_mins)::INT, 60),
     sqlc.arg (lesson_format)
   )
 RETURNING
-  *;
+  id;
 
--- name: CreateDefaultOnlineMeetingLink :one
--- Inserts a new default online link and returns the created record
+-- name: SetDefaultOnlineLink :exec
+-- Adds a schedule's default online link, or replaces it if there already is one
 INSERT INTO
   schedules.default_online_link (schedule_id, link)
 VALUES
   (sqlc.arg (schedule_id), sqlc.arg (link))
-RETURNING
-  *;
+ON CONFLICT (schedule_id) DO UPDATE
+SET
+  link = EXCLUDED.link;
 
--- name: CreateDefaultAddress :one
--- Inserts a new default address and returns the created record
+-- name: SetDefaultAddress :exec
+-- Adds a schedule's default address, or replaces all of it if there already is one
 INSERT INTO
   schedules.default_address (
     schedule_id,
@@ -52,11 +53,17 @@ VALUES
     sqlc.arg (administrative_area),
     sqlc.narg (postal_code)
   )
-RETURNING
-  *;
+ON CONFLICT (schedule_id) DO UPDATE
+SET
+  address_name = EXCLUDED.address_name,
+  line_1 = EXCLUDED.line_1,
+  line_2 = EXCLUDED.line_2,
+  locality = EXCLUDED.locality,
+  administrative_area = EXCLUDED.administrative_area,
+  postal_code = EXCLUDED.postal_code;
 
 -- name: CreateLesson :one
--- Inserts a new lesson occurrence and returns the created record
+-- Inserts a new lesson occurrence and returns its id
 INSERT INTO
   schedules.lesson_occurrences (
     schedule_id,
@@ -83,10 +90,10 @@ VALUES
     sqlc.arg (lesson_format)
   )
 RETURNING
-  *;
+  id;
 
 -- name: CreateGeneratedLesson :one
--- Inserts a lesson generated from a schedule and returns the created record.
+-- Inserts a lesson generated from a schedule and returns its id.
 -- Returns no rows if the schedule already has a lesson for that date
 INSERT INTO
   schedules.lesson_occurrences (
@@ -110,19 +117,20 @@ VALUES
   ) ON CONFLICT (schedule_id, occurrence_date)
 DO NOTHING
 RETURNING
-  *;
+  id;
 
--- name: CreateLessonOnlineMeetingLink :one
--- Inserts a new online link and returns the created record
+-- name: SetLessonOnlineLink :exec
+-- Adds a lesson's online link, or replaces it if there already is one
 INSERT INTO
   schedules.lesson_online_link (lesson_id, link)
 VALUES
   (sqlc.arg (lesson_id), sqlc.arg (link))
-RETURNING
-  *;
+ON CONFLICT (lesson_id) DO UPDATE
+SET
+  link = EXCLUDED.link;
 
--- name: CreateLessonAddress :one
--- Inserts a new address and returns the created record
+-- name: SetLessonAddress :exec
+-- Adds a lesson's address, or replaces all of it if there already is one
 INSERT INTO
   schedules.lesson_address (
     lesson_id,
@@ -143,8 +151,14 @@ VALUES
     sqlc.arg (administrative_area),
     sqlc.narg (postal_code)
   )
-RETURNING
-  *;
+ON CONFLICT (lesson_id) DO UPDATE
+SET
+  address_name = EXCLUDED.address_name,
+  line_1 = EXCLUDED.line_1,
+  line_2 = EXCLUDED.line_2,
+  locality = EXCLUDED.locality,
+  administrative_area = EXCLUDED.administrative_area,
+  postal_code = EXCLUDED.postal_code;
 
 -- name: GetLesson :one
 -- Retrieves a lesson by its id with its online link and address
@@ -155,16 +169,16 @@ FROM
 WHERE
   id = sqlc.arg (id);
 
--- name: GetLessonForUpdate :one
--- Retrieves a lesson and locks it until the transaction ends, so its status
--- can't change between the service checking it and updating it
+-- name: LockLesson :one
+-- Locks a lesson until the transaction ends and returns its status, so the
+-- status can't change between the service checking it and updating it
 SELECT
-  *
+  status
 FROM
   schedules.lesson_occurrences
 WHERE
-  id = sqlc.arg (id) FOR
-UPDATE;
+  id = sqlc.arg (id)
+FOR UPDATE;
 
 -- name: GetUpcomingLesson :one
 -- Retrieves the next scheduled lesson after a given time
@@ -296,153 +310,33 @@ WHERE
 ORDER BY
   scheduled_date ASC;
 
--- name: UpdateSchedule :one
--- Updates a schedule and returns the updated record
+-- name: UpdateSchedule :exec
+-- Updates a schedule. Null leaves a field as it is
 UPDATE schedules.lesson_schedules
 SET
-  day_of_week = CASE
-    WHEN sqlc.arg (update_day_of_week)::BOOLEAN THEN sqlc.arg (day_of_week)::schedules.day_of_week
-    ELSE day_of_week
-  END,
-  start_time = CASE
-    WHEN sqlc.arg (update_start_time)::BOOLEAN THEN sqlc.arg (start_time)::TIME
-    ELSE start_time
-  END,
-  timezone = CASE
-    WHEN sqlc.arg (update_timezone)::BOOLEAN THEN sqlc.arg (timezone)::TEXT
-    ELSE timezone
-  END,
-  duration_mins = CASE
-    WHEN sqlc.arg (update_duration_mins)::BOOLEAN THEN sqlc.arg (duration_mins)::INT
-    ELSE duration_mins
-  END,
-  lesson_format = CASE
-    WHEN sqlc.arg (update_lesson_format)::BOOLEAN THEN sqlc.arg (lesson_format)::schedules.lesson_format
-    ELSE lesson_format
-  END
+  day_of_week = COALESCE(sqlc.narg (day_of_week), day_of_week),
+  start_time = COALESCE(sqlc.narg (start_time), start_time),
+  timezone = COALESCE(sqlc.narg (timezone), timezone),
+  duration_mins = COALESCE(sqlc.narg (duration_mins), duration_mins),
+  lesson_format = COALESCE(sqlc.narg (lesson_format), lesson_format)
 WHERE
-  id = sqlc.arg (id)
-RETURNING
-  *;
+  id = sqlc.arg (id);
 
--- name: UpdateDefaultOnlineMeetingLink :one
--- Updates a default online meeting link and returns the updated record
-UPDATE schedules.default_online_link
-SET
-  link = sqlc.arg (link)
-WHERE
-  schedule_id = sqlc.arg (schedule_id)
-RETURNING
-  *;
-
--- name: UpdateDefaultAddress :one
--- Updates a schedule's default address and returns the updated record
-UPDATE schedules.default_address
-SET
-  address_name = CASE
-    WHEN sqlc.arg (update_address_name)::BOOLEAN THEN sqlc.narg (address_name)::TEXT
-    ELSE address_name
-  END,
-  line_1 = CASE
-    WHEN sqlc.arg (update_line_1)::BOOLEAN THEN sqlc.arg (line_1)::TEXT
-    ELSE line_1
-  END,
-  line_2 = CASE
-    WHEN sqlc.arg (update_line_2)::BOOLEAN THEN sqlc.narg (line_2)::TEXT
-    ELSE line_2
-  END,
-  locality = CASE
-    WHEN sqlc.arg (update_locality)::BOOLEAN THEN sqlc.arg (locality)::TEXT
-    ELSE locality
-  END,
-  administrative_area = CASE
-    WHEN sqlc.arg (update_administrative_area)::BOOLEAN THEN sqlc.arg (administrative_area)::CHAR(2)
-    ELSE administrative_area
-  END,
-  postal_code = CASE
-    WHEN sqlc.arg (update_postal_code)::BOOLEAN THEN sqlc.narg (postal_code)::TEXT
-    ELSE postal_code
-  END
-WHERE
-  schedule_id = sqlc.arg (schedule_id)
-RETURNING
-  *;
-
--- name: UpdateLessonOnlineMeetingLink :one
--- Updates an online meeting link and returns the updated record
-UPDATE schedules.lesson_online_link
-SET
-  link = sqlc.arg (link)
-WHERE
-  lesson_id = sqlc.arg (lesson_id)
-RETURNING
-  *;
-
--- name: UpdateLessonAddress :one
--- Updates a lesson's address and returns the updated record
-UPDATE schedules.lesson_address
-SET
-  address_name = CASE
-    WHEN sqlc.arg (update_address_name)::BOOLEAN THEN sqlc.narg (address_name)::TEXT
-    ELSE address_name
-  END,
-  line_1 = CASE
-    WHEN sqlc.arg (update_line_1)::BOOLEAN THEN sqlc.arg (line_1)::TEXT
-    ELSE line_1
-  END,
-  line_2 = CASE
-    WHEN sqlc.arg (update_line_2)::BOOLEAN THEN sqlc.narg (line_2)::TEXT
-    ELSE line_2
-  END,
-  locality = CASE
-    WHEN sqlc.arg (update_locality)::BOOLEAN THEN sqlc.arg (locality)::TEXT
-    ELSE locality
-  END,
-  administrative_area = CASE
-    WHEN sqlc.arg (update_administrative_area)::BOOLEAN THEN sqlc.arg (administrative_area)::CHAR(2)
-    ELSE administrative_area
-  END,
-  postal_code = CASE
-    WHEN sqlc.arg (update_postal_code)::BOOLEAN THEN sqlc.narg (postal_code)::TEXT
-    ELSE postal_code
-  END
-WHERE
-  lesson_id = sqlc.arg (lesson_id)
-RETURNING
-  *;
-
--- name: UpdateLesson :one
--- Updates a lesson occurrence and returns the updated record
+-- name: UpdateLesson :exec
+-- Updates a lesson. Null leaves a field as it is, except for notes, which can be
+-- cleared
 UPDATE schedules.lesson_occurrences
 SET
-  schedule_id = CASE
-    WHEN sqlc.arg (update_schedule_id)::BOOLEAN THEN sqlc.narg (schedule_id)::BIGINT
-    ELSE schedule_id
-  END,
-  scheduled_date = CASE
-    WHEN sqlc.arg (update_scheduled_date)::BOOLEAN THEN sqlc.arg (scheduled_date)::TIMESTAMPTZ
-    ELSE scheduled_date
-  END,
-  duration_mins = CASE
-    WHEN sqlc.arg (update_duration_mins)::BOOLEAN THEN sqlc.arg (duration_mins)::INT
-    ELSE duration_mins
-  END,
-  status = CASE
-    WHEN sqlc.arg (update_status)::BOOLEAN THEN sqlc.arg (status)::schedules.lesson_status
-    ELSE status
-  END,
+  scheduled_date = COALESCE(sqlc.narg (scheduled_date), scheduled_date),
+  duration_mins = COALESCE(sqlc.narg (duration_mins), duration_mins),
+  status = COALESCE(sqlc.narg (status), status),
+  lesson_format = COALESCE(sqlc.narg (lesson_format), lesson_format),
   notes = CASE
     WHEN sqlc.arg (update_notes)::BOOLEAN THEN sqlc.narg (notes)::TEXT
     ELSE notes
-  END,
-  lesson_format = CASE
-    WHEN sqlc.arg (update_lesson_format)::BOOLEAN THEN sqlc.arg (lesson_format)::schedules.lesson_format
-    ELSE lesson_format
   END
 WHERE
-  id = sqlc.arg (id)
-RETURNING
-  *;
+  id = sqlc.arg (id);
 
 -- name: UpdateLessonStatusByStudent :execrows
 -- Changes the status of a student's lessons from a given time onwards, for
@@ -478,14 +372,10 @@ SET
 WHERE
   id = sqlc.arg (id);
 
--- name: DeleteSchedule :execrows
+-- name: DeleteSchedule :one
 -- Removes a schedule from the database
 DELETE FROM schedules.lesson_schedules
 WHERE
-  id = sqlc.arg (id);
-
--- name: DeleteLesson :execrows
--- Removes a lesson from the database
-DELETE FROM schedules.lesson_occurrences
-WHERE
-  id = sqlc.arg (id);
+  id = sqlc.arg (id)
+RETURNING
+  id;

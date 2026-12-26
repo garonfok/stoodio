@@ -14,21 +14,7 @@ sql:
         emit_empty_slices: true # Return [] instead of nil for empty results
         emit_methods_with_db_argument: false
         emit_pointers_for_null_types: true
-        overrides:
-          - db_type: "uuid"
-            go_type: "github.com/google/uuid.UUID"
-          - db_type: "timestamptz"
-            go_type: "time.Time"
-          - db_type: "timestamptz"
-            nullable: true
-            go_type:
-              import: "time"
-              type: "Time"
-              pointer: true
-          - db_type: "pg_catalog.time"
-            go_type: "time.Time"
-          - db_type: "pg_catalog.numeric"
-            go_type: "github.com/shopspring/decimal.Decimal"
+        omit_unused_structs: true # Leave out other modules' tables
   # Schedules
   - engine: "postgresql"
     queries: "internal/modules/schedules/sql/"
@@ -43,29 +29,7 @@ sql:
         emit_empty_slices: true # Return [] instead of nil for empty results
         emit_methods_with_db_argument: false
         emit_pointers_for_null_types: true
-        overrides:
-          - db_type: "uuid"
-            go_type: "github.com/google/uuid.UUID"
-          - db_type: "timestamptz"
-            go_type: "time.Time"
-          - db_type: "timestamptz"
-            nullable: true
-            go_type:
-              import: "time"
-              type: "Time"
-              pointer: true
-          - db_type: "date"
-            go_type: "time.Time"
-          - db_type: "date"
-            nullable: true
-            go_type:
-              import: "time"
-              type: "Time"
-              pointer: true
-          - db_type: "pg_catalog.time"
-            go_type: "time.Time"
-          - db_type: "pg_catalog.numeric"
-            go_type: "github.com/shopspring/decimal.Decimal"
+        omit_unused_structs: true # Leave out other modules' tables
   # Payments
   - engine: "postgresql"
     queries: "internal/modules/payments/sql/"
@@ -80,32 +44,40 @@ sql:
         emit_empty_slices: true # Return [] instead of nil for empty results
         emit_methods_with_db_argument: false
         emit_pointers_for_null_types: true
-        overrides:
-          - db_type: "uuid"
-            go_type: "github.com/google/uuid.UUID"
-          - db_type: "uuid"
-            go_type:
-              import: "github.com/google/uuid"
-              type: "UUID"
-              pointer: true
-            nullable: true
-          - db_type: "timestamptz"
-            go_type: "time.Time"
-          - db_type: "timestamptz"
-            nullable: true
-            go_type:
-              import: "time"
-              type: "Time"
-              pointer: true
-          - db_type: "date"
-            go_type: "time.Time"
-          - db_type: "date"
-            nullable: true
-            go_type:
-              import: "time"
-              type: "Time"
-              pointer: true
-          - db_type: "pg_catalog.time"
-            go_type: "time.Time"
-          - db_type: "pg_catalog.numeric"
-            go_type: "github.com/shopspring/decimal.Decimal"
+        omit_unused_structs: true # Leave out other modules' tables
+# Shared by every module
+overrides:
+  go:
+    overrides:
+      - db_type: "uuid"
+        go_type: "github.com/google/uuid.UUID"
+      - db_type: "uuid"
+        nullable: true
+        go_type:
+          import: "github.com/google/uuid"
+          type: "UUID"
+          pointer: true
+      - db_type: "timestamptz"
+        go_type: "time.Time"
+      - db_type: "timestamptz"
+        nullable: true
+        go_type:
+          import: "time"
+          type: "Time"
+          pointer: true
+      - db_type: "date"
+        go_type: "time.Time"
+      - db_type: "date"
+        nullable: true
+        go_type:
+          import: "time"
+          type: "Time"
+          pointer: true
+      - db_type: "pg_catalog.time"
+        go_type: "time.Time"
+      - db_type: "pg_catalog.time"
+        nullable: true
+        go_type:
+          import: "time"
+          type: "Time"
+          pointer: true

@@ -45,9 +45,22 @@ func (u *UoWManager) Do(ctx context.Context, fn func(ctx context.Context) error)
 	return nil
 }
 
-func ExtractTx(ctx context.Context) pgx.Tx {
-	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
-		return tx
+// InTx is uow.Do for a function that also returns a value
+func InTx[T any](ctx context.Context, uow UnitOfWork, fn func(ctx context.Context) (T, error)) (T, error) {
+	var result T
+	err := uow.Do(ctx, func(ctx context.Context) error {
+		var err error
+		result, err = fn(ctx)
+		return err
+	})
+	if err != nil {
+		var zero T
+		return zero, err
 	}
-	return nil
+	return result, nil
+}
+
+func ExtractTx(ctx context.Context) pgx.Tx {
+	tx, _ := ctx.Value(txKey{}).(pgx.Tx)
+	return tx
 }

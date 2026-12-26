@@ -13,33 +13,28 @@ import (
 type Querier interface {
 	// Inserts a new parent and returns the created record
 	CreateParent(ctx context.Context, arg CreateParentParams) (StudentsParent, error)
-	// Inserts a new student and returns the created record
-	CreateStudent(ctx context.Context, arg CreateStudentParams) (CreateStudentRow, error)
+	// Inserts a new student and returns its id
+	CreateStudent(ctx context.Context, arg CreateStudentParams) (uuid.UUID, error)
 	// Inserts a new student_parent
 	CreateStudentParent(ctx context.Context, arg CreateStudentParentParams) error
 	// Inserts a new student status and returns the created record
-	CreateStudentStatus(ctx context.Context, arg CreateStudentStatusParams) (StudentsStudentStatusHistory, error)
+	CreateStudentStatus(ctx context.Context, arg CreateStudentStatusParams) (CreateStudentStatusRow, error)
 	// Soft-deletes a student; schedules and payments keep resolvable soft links
-	DeleteStudent(ctx context.Context, id uuid.UUID) (DeleteStudentRow, error)
+	DeleteStudent(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	// Unlinks a parent from a student, removing the parent if no other student references them
-	// Returns the number of links removed
-	DeleteStudentParent(ctx context.Context, arg DeleteStudentParentParams) (int64, error)
+	// Returns no rows if the parent isn't linked to the student
+	DeleteStudentParent(ctx context.Context, arg DeleteStudentParentParams) (uuid.UUID, error)
 	// Retrieves a single non-deleted student by ID
 	GetStudent(ctx context.Context, id uuid.UUID) (GetStudentRow, error)
-	// Retrieves the status of a student
-	GetStudentStatus(ctx context.Context, studentID uuid.UUID) (StudentsStudentStatusHistory, error)
-	// For an undo / archive view; only soft-deleted students
-	ListDeletedStudents(ctx context.Context) ([]StudentsStudent, error)
 	// Retrieves parents for a specific student
 	ListParentsByStudent(ctx context.Context, studentID uuid.UUID) ([]StudentsParent, error)
 	// Retrieves all students ordered by name, grouped by active status
 	ListStudents(ctx context.Context) ([]ListStudentsRow, error)
-	// Reverses a soft delete; returns nothing if the student wasn't deleted
-	RestoreStudent(ctx context.Context, id uuid.UUID) (RestoreStudentRow, error)
-	// Updates a parent's information and returns the updated record
+	// Updates a parent's information and returns the updated record. Null leaves
+	// a required field as it is
 	UpdateParent(ctx context.Context, arg UpdateParentParams) (StudentsParent, error)
-	// Updates a student's information and returns the updated record
-	UpdateStudent(ctx context.Context, arg UpdateStudentParams) (UpdateStudentRow, error)
+	// Updates a student's information. Null leaves a required field as it is
+	UpdateStudent(ctx context.Context, arg UpdateStudentParams) (uuid.UUID, error)
 }
 
 var _ Querier = (*Queries)(nil)
