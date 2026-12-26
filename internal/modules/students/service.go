@@ -23,11 +23,13 @@ type Service interface {
 	// Used by other modules
 	StudentExists(ctx context.Context, id uuid.UUID) (bool, error)
 	ListActiveStudentIDs(ctx context.Context) ([]uuid.UUID, error)
+	OnLeave(react func(ctx context.Context, studentId uuid.UUID) error)
 }
 
 type service struct {
-	repo Repository
-	uow  database.UnitOfWork
+	repo    Repository
+	uow     database.UnitOfWork
+	onLeave []func(ctx context.Context, studentId uuid.UUID) error
 }
 
 func NewService(repo Repository, uow database.UnitOfWork) Service {
@@ -68,15 +70,28 @@ func (s *service) PatchStudent(ctx context.Context, id uuid.UUID, input UpdateSt
 	return s.GetStudent(ctx, id)
 }
 
+// SetStudentStatus counts marking a student inactive as leaving. See OnLeave
 func (s *service) SetStudentStatus(ctx context.Context, id uuid.UUID, isActive bool) (StudentStatus, error) {
-	if _, err := s.repo.GetStudent(ctx, id); err != nil {
-		return StudentStatus{}, err
-	}
-	return s.repo.CreateStudentStatus(ctx, id, isActive)
+	return database.InTx(ctx, s.uow, func(ctx context.Context) (StudentStatus, error) {
+		if _, err := s.repo.GetStudent(ctx, id); err != nil {
+			return StudentStatus{}, err
+		}
+		status, err := s.repo.CreateStudentStatus(ctx, id, isActive)
+		if err != nil || isActive {
+			return status, err
+		}
+		return status, s.leave(ctx, id)
+	})
 }
 
+// DeleteStudent counts as the student leaving. See OnLeave
 func (s *service) DeleteStudent(ctx context.Context, id uuid.UUID) error {
-	return s.repo.DeleteStudent(ctx, id)
+	return s.uow.Do(ctx, func(ctx context.Context) error {
+		if err := s.repo.DeleteStudent(ctx, id); err != nil {
+			return err
+		}
+		return s.leave(ctx, id)
+	})
 }
 
 func (s *service) AddParent(ctx context.Context, studentId uuid.UUID, input CreateParentInput) (Parent, error) {
@@ -123,4 +138,20 @@ func (s *service) ListActiveStudentIDs(ctx context.Context) ([]uuid.UUID, error)
 		}
 	}
 	return ids, nil
+}
+
+// OnLeave lets another module react when a student leaves, without this module
+// knowing about it. It runs in the same unit of work, so if react fails, the
+// student doesn't leave either. Call it at startup
+func (s *service) OnLeave(react func(ctx context.Context, studentId uuid.UUID) error) {
+	s.onLeave = append(s.onLeave, react)
+}
+
+func (s *service) leave(ctx context.Context, studentId uuid.UUID) error {
+	for _, react := range s.onLeave {
+		if err := react(ctx, studentId); err != nil {
+			return err
+		}
+	}
+	return nil
 }

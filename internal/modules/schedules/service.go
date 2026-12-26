@@ -40,6 +40,9 @@ type Service interface {
 	SetLessonOnlineLink(ctx context.Context, lessonId int64, link string) error
 	SetLessonAddress(ctx context.Context, lessonId int64, address Address) error
 	CancelFutureLessons(ctx context.Context, studentId uuid.UUID, from time.Time, cancelledBy CancelledBy) (int, error)
+
+	// Used by other modules
+	CancelLessonsOnLeave(ctx context.Context, studentId uuid.UUID) error
 }
 
 // StudentLookup is what this module needs from the students module
@@ -499,6 +502,12 @@ func (s *service) CancelFutureLessons(ctx context.Context, studentId uuid.UUID, 
 		from = now
 	}
 	return s.repo.UpdateLessonStatusByStudent(ctx, studentId, from, LSScheduled, status)
+}
+
+// CancelLessonsOnLeave cancels a student's upcoming lessons when they leave
+func (s *service) CancelLessonsOnLeave(ctx context.Context, studentId uuid.UUID) error {
+	_, err := s.CancelFutureLessons(ctx, studentId, time.Now(), CancelledByStudent)
+	return err
 }
 
 // ---------------------------------------------------------------------------

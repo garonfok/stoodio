@@ -60,6 +60,7 @@ func run() error {
 	studentService := students.NewService(students.NewRepository(pool), uow)
 	paymentService := payments.NewService(payments.NewRepository(pool), uow, studentService)
 	scheduleService := schedules.NewService(schedules.NewRepository(pool), uow, studentService, paymentService)
+	studentService.OnLeave(scheduleService.CancelLessonsOnLeave)
 
 	mux := http.NewServeMux()
 	students.NewHandler(studentService).RegisterRoutes(mux)
