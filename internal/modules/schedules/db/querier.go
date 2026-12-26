@@ -60,7 +60,7 @@ type Querier interface {
 	UpdateDefaultAddress(ctx context.Context, arg UpdateDefaultAddressParams) (SchedulesDefaultAddress, error)
 	// Updates a default online meeting link and returns the updated record
 	UpdateDefaultOnlineMeetingLink(ctx context.Context, arg UpdateDefaultOnlineMeetingLinkParams) (SchedulesDefaultOnlineLink, error)
-	// Moves a generated lesson to a new slot, time, timezone and format
+	// Moves a generated lesson to a new slot, time, timezone, length and format
 	UpdateGeneratedLesson(ctx context.Context, arg UpdateGeneratedLessonParams) error
 	// Updates a lesson occurrence and returns the updated record
 	UpdateLesson(ctx context.Context, arg UpdateLessonParams) (SchedulesLessonOccurrence, error)

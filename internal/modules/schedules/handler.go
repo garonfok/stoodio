@@ -57,6 +57,7 @@ func toLessonResponse(lesson Lesson) LessonResponse {
 		StudentID:     lesson.StudentID,
 		ScheduledDate: lesson.ScheduledDate,
 		Timezone:      lesson.Timezone,
+		DurationMins:  lesson.DurationMins,
 		Status:        lesson.Status,
 		Notes:         lesson.Notes,
 		Format:        lesson.Format,
@@ -94,6 +95,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /lessons/{id}/address", h.handleSetLessonAddress)
 	mux.HandleFunc("PUT /lessons/{id}/notes", h.handleUpdateLessonNotes)
 	mux.HandleFunc("PUT /lessons/{id}/format", h.handleChangeLessonFormat)
+	mux.HandleFunc("PUT /lessons/{id}/duration", h.handleChangeLessonDuration)
 	mux.HandleFunc("POST /lessons/{id}/reschedule", h.handleRescheduleLesson)
 	mux.HandleFunc("POST /lessons/{id}/complete", h.handleCompleteLesson)
 	mux.HandleFunc("POST /lessons/{id}/cancel", h.handleCancelLesson)
@@ -237,6 +239,7 @@ func (h *Handler) handleCreateLesson(w http.ResponseWriter, r *http.Request) {
 		StudentID:     body.StudentID,
 		ScheduledDate: body.ScheduledDate,
 		Timezone:      body.Timezone,
+		DurationMins:  body.DurationMins,
 		Status:        body.Status,
 		Notes:         body.Notes,
 		Format:        body.Format,
@@ -371,6 +374,25 @@ func (h *Handler) handleChangeLessonFormat(w http.ResponseWriter, r *http.Reques
 	lesson, err := h.service.ChangeLessonFormat(r.Context(), id, body.Format)
 	if err != nil {
 		h.writeError(w, r, err, "Failed to change lesson format")
+		return
+	}
+
+	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
+}
+
+func (h *Handler) handleChangeLessonDuration(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.ReadID(w, r, "id", "lesson")
+	if !ok {
+		return
+	}
+	body, ok := httpx.ReadBody[ChangeLessonDurationRequest](w, r)
+	if !ok {
+		return
+	}
+
+	lesson, err := h.service.ChangeLessonDuration(r.Context(), id, body.DurationMins)
+	if err != nil {
+		h.writeError(w, r, err, "Failed to change lesson duration")
 		return
 	}
 

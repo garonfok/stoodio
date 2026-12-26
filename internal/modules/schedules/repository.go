@@ -290,6 +290,7 @@ func (r *repository) CreateLesson(ctx context.Context, input CreateLessonInput) 
 		StudentID:     input.StudentID,
 		ScheduledDate: input.ScheduledDate,
 		Timezone:      input.Timezone,
+		DurationMins:  input.DurationMins,
 		Status:        status,
 		Notes:         input.Notes,
 		LessonFormat:  format,
@@ -315,6 +316,7 @@ func (r *repository) CreateGeneratedLesson(ctx context.Context, input CreateGene
 		StudentID:      input.StudentID,
 		ScheduledDate:  input.ScheduledDate,
 		Timezone:       input.Timezone,
+		DurationMins:   input.DurationMins,
 		OccurrenceDate: input.OccurrenceDate,
 		LessonFormat:   format,
 	}
@@ -466,6 +468,8 @@ func (r *repository) UpdateLesson(ctx context.Context, input UpdateLessonInput) 
 		ScheduleID:          input.ScheduleID.Value,
 		UpdateScheduledDate: input.ScheduledDate.IsPresent(),
 		ScheduledDate:       input.ScheduledDate.ValueOr(time.Time{}),
+		UpdateDurationMins:  input.DurationMins.IsPresent(),
+		DurationMins:        input.DurationMins.ValueOr(0),
 		UpdateStatus:        input.Status.IsPresent(),
 		Status:              status,
 		UpdateNotes:         input.Notes.IsSet,
@@ -536,6 +540,7 @@ func (r *repository) ListGeneratedLessons(ctx context.Context, scheduleId int64,
 			Format:         LessonFormat(record.LessonFormat),
 			ScheduledDate:  record.ScheduledDate,
 			Timezone:       record.Timezone,
+			DurationMins:   record.DurationMins,
 			OccurrenceDate: *record.OccurrenceDate, // never nil: the query compares it to a date
 		})
 	}
@@ -553,6 +558,7 @@ func (r *repository) UpdateGeneratedLesson(ctx context.Context, lesson Generated
 		OccurrenceDate: lesson.OccurrenceDate,
 		ScheduledDate:  lesson.ScheduledDate,
 		Timezone:       lesson.Timezone,
+		DurationMins:   lesson.DurationMins,
 		LessonFormat:   format,
 	})
 	if err != nil {
@@ -689,6 +695,7 @@ func toLesson(record schedules.SchedulesLessonOccurrence) Lesson {
 		StudentID:     record.StudentID,
 		ScheduledDate: record.ScheduledDate,
 		Timezone:      record.Timezone,
+		DurationMins:  record.DurationMins,
 		Status:        LessonStatus(record.Status),
 		Notes:         record.Notes,
 		Format:        LessonFormat(record.LessonFormat),
@@ -704,6 +711,7 @@ func toLessonDetail(record schedules.SchedulesLessonDetail) Lesson {
 		StudentID:     record.StudentID,
 		ScheduledDate: record.ScheduledDate,
 		Timezone:      record.Timezone,
+		DurationMins:  record.DurationMins,
 		Status:        LessonStatus(record.Status),
 		Notes:         record.Notes,
 		Format:        LessonFormat(record.LessonFormat),

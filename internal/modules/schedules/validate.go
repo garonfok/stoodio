@@ -83,6 +83,9 @@ func (r CreateLessonRequest) Validate() error {
 	if err := checkTimezone(r.Timezone); err != nil {
 		return err
 	}
+	if r.DurationMins != nil && *r.DurationMins <= 0 {
+		return errors.New("duration_mins must be greater than 0")
+	}
 	if r.Status != nil {
 		if _, err := toDBLessonStatus(*r.Status); err != nil {
 			return err
@@ -130,6 +133,13 @@ func (r CancelFutureLessonsRequest) Validate() error {
 func (r ChangeLessonFormatRequest) Validate() error {
 	_, err := toDBLessonFormat(r.Format)
 	return err
+}
+
+func (r ChangeLessonDurationRequest) Validate() error {
+	if r.DurationMins <= 0 {
+		return errors.New("duration_mins must be greater than 0")
+	}
+	return nil
 }
 
 func (r UpdateLessonNotesRequest) Validate() error {

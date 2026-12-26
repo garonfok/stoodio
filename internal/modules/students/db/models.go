@@ -375,6 +375,7 @@ type SchedulesLessonDetail struct {
 	StudentID         uuid.UUID             `json:"student_id"`
 	ScheduledDate     time.Time             `json:"scheduled_date"`
 	Timezone          string                `json:"timezone"`
+	DurationMins      int32                 `json:"duration_mins"`
 	Status            SchedulesLessonStatus `json:"status"`
 	Notes             *string               `json:"notes"`
 	LessonFormat      SchedulesLessonFormat `json:"lesson_format"`
@@ -401,6 +402,7 @@ type SchedulesLessonOccurrence struct {
 	UpdatedAt      time.Time             `json:"updated_at"`
 	OccurrenceDate pgtype.Date           `json:"occurrence_date"`
 	Timezone       string                `json:"timezone"`
+	DurationMins   int32                 `json:"duration_mins"`
 }
 
 type SchedulesLessonOnlineLink struct {

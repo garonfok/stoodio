@@ -70,6 +70,7 @@ type Lesson struct {
 	StudentID     uuid.UUID
 	ScheduledDate time.Time
 	Timezone      string // IANA name; says which day ScheduledDate falls on
+	DurationMins  int32
 	Status        LessonStatus
 	Notes         *string
 	Format        LessonFormat
@@ -104,6 +105,7 @@ type CreateLessonInput struct {
 	StudentID     uuid.UUID
 	ScheduledDate time.Time
 	Timezone      string
+	DurationMins  *int32 // nil means 60
 	Status        *LessonStatus
 	Notes         *string
 	Format        LessonFormat
@@ -120,6 +122,7 @@ type GeneratedLesson struct {
 	Format         LessonFormat
 	ScheduledDate  time.Time
 	Timezone       string
+	DurationMins   int32
 	OccurrenceDate time.Time
 }
 
@@ -130,6 +133,7 @@ type CreateGeneratedLessonInput struct {
 	StudentID      uuid.UUID
 	ScheduledDate  time.Time
 	Timezone       string
+	DurationMins   int32
 	OccurrenceDate time.Time
 	Format         LessonFormat
 }
@@ -138,6 +142,7 @@ type UpdateLessonInput struct {
 	ID            int64
 	ScheduleID    optional.Optional[int64]
 	ScheduledDate optional.Optional[time.Time]
+	DurationMins  optional.Optional[int32]
 	Status        optional.Optional[LessonStatus]
 	Notes         optional.Optional[string]
 	Format        optional.Optional[LessonFormat]
@@ -216,6 +221,7 @@ type CreateLessonRequest struct {
 	StudentID     uuid.UUID     `json:"student_id"`
 	ScheduledDate time.Time     `json:"scheduled_date"`
 	Timezone      string        `json:"timezone"`
+	DurationMins  *int32        `json:"duration_mins"`
 	Status        *LessonStatus `json:"status"`
 	Notes         *string       `json:"notes"`
 	Format        LessonFormat  `json:"lesson_format"`
@@ -237,6 +243,7 @@ type LessonResponse struct {
 	StudentID     uuid.UUID    `json:"student_id"`
 	ScheduledDate time.Time    `json:"scheduled_date"`
 	Timezone      string       `json:"timezone"`
+	DurationMins  int32        `json:"duration_mins"`
 	Status        LessonStatus `json:"status"`
 	Notes         *string      `json:"notes"`
 	Format        LessonFormat `json:"lesson_format"`
@@ -278,6 +285,10 @@ type CancelFutureLessonsResponse struct {
 
 type ChangeLessonFormatRequest struct {
 	Format LessonFormat `json:"lesson_format"`
+}
+
+type ChangeLessonDurationRequest struct {
+	DurationMins int32 `json:"duration_mins"`
 }
 
 // UpdateLessonNotesRequest uses Optional so that leaving notes out is an error

@@ -38,6 +38,7 @@ type Service interface {
 	NoShowLesson(ctx context.Context, id int64) (Lesson, error)
 	ReopenLesson(ctx context.Context, id int64) (Lesson, error)
 	ChangeLessonFormat(ctx context.Context, id int64, format LessonFormat) (Lesson, error)
+	ChangeLessonDuration(ctx context.Context, id int64, durationMins int32) (Lesson, error)
 	SetLessonOnlineLink(ctx context.Context, lessonId int64, link string) error
 	SetLessonAddress(ctx context.Context, lessonId int64, address Address) error
 	UpdateLessonNotes(ctx context.Context, id int64, notes *string) (Lesson, error)
@@ -119,7 +120,7 @@ func (s *service) ListSchedulesByStudent(ctx context.Context, studentId uuid.UUI
 }
 
 // UpdateSchedule also moves the schedule's upcoming lessons to the new day,
-// time and format
+// time, length and format
 func (s *service) UpdateSchedule(ctx context.Context, input UpdateScheduleInput) (Schedule, error) {
 	var updated Schedule
 	err := s.uow.Do(ctx, func(ctx context.Context) error {
@@ -195,6 +196,10 @@ func (s *service) moveUpcomingLessons(ctx context.Context, old Schedule, updated
 		if lesson.Status == LSScheduled && lesson.ScheduledDate.Equal(oldTime) && oldTime.After(now) && newTime.After(now) {
 			lesson.ScheduledDate = newTime
 			lesson.Timezone = updated.Timezone
+			// A lesson that was given its own length keeps it
+			if lesson.DurationMins == old.DurationMins {
+				lesson.DurationMins = updated.DurationMins
+			}
 			if updated.Format != old.Format {
 				lesson.Format = updated.Format
 			}
@@ -444,6 +449,7 @@ func (s *service) createFromSchedule(ctx context.Context, schedule Schedule, sta
 		StudentID:      schedule.StudentID,
 		ScheduledDate:  startsAt,
 		Timezone:       schedule.Timezone,
+		DurationMins:   schedule.DurationMins,
 		OccurrenceDate: startsAt,
 		Format:         schedule.Format,
 	})
@@ -540,6 +546,14 @@ func (s *service) ReopenLesson(ctx context.Context, id int64) (Lesson, error) {
 func (s *service) ChangeLessonFormat(ctx context.Context, id int64, format LessonFormat) (Lesson, error) {
 	return s.changeLesson(ctx, id, mustBeScheduled, UpdateLessonInput{
 		Format: optional.Optional[LessonFormat]{Value: &format, IsSet: true},
+	})
+}
+
+// ChangeLessonDuration works whatever the lesson's status, so you can record
+// that one ran long. It doesn't change the charge, because rates are per lesson
+func (s *service) ChangeLessonDuration(ctx context.Context, id int64, durationMins int32) (Lesson, error) {
+	return s.changeLesson(ctx, id, anyStatus, UpdateLessonInput{
+		DurationMins: optional.Optional[int32]{Value: &durationMins, IsSet: true},
 	})
 }
 

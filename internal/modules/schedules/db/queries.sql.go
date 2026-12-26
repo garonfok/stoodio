@@ -100,6 +100,7 @@ INSERT INTO
     student_id,
     scheduled_date,
     timezone,
+    duration_mins,
     occurrence_date,
     lesson_format
   )
@@ -109,12 +110,13 @@ VALUES
     $2,
     $3,
     $4,
-    $5::DATE,
-    $6
+    $5,
+    $6::DATE,
+    $7
   ) ON CONFLICT (schedule_id, occurrence_date)
 DO NOTHING
 RETURNING
-  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date, timezone
+  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date, timezone, duration_mins
 `
 
 type CreateGeneratedLessonParams struct {
@@ -122,6 +124,7 @@ type CreateGeneratedLessonParams struct {
 	StudentID      uuid.UUID             `json:"student_id"`
 	ScheduledDate  time.Time             `json:"scheduled_date"`
 	Timezone       string                `json:"timezone"`
+	DurationMins   int32                 `json:"duration_mins"`
 	OccurrenceDate time.Time             `json:"occurrence_date"`
 	LessonFormat   SchedulesLessonFormat `json:"lesson_format"`
 }
@@ -134,6 +137,7 @@ func (q *Queries) CreateGeneratedLesson(ctx context.Context, arg CreateGenerated
 		arg.StudentID,
 		arg.ScheduledDate,
 		arg.Timezone,
+		arg.DurationMins,
 		arg.OccurrenceDate,
 		arg.LessonFormat,
 	)
@@ -150,6 +154,7 @@ func (q *Queries) CreateGeneratedLesson(ctx context.Context, arg CreateGenerated
 		&i.UpdatedAt,
 		&i.OccurrenceDate,
 		&i.Timezone,
+		&i.DurationMins,
 	)
 	return i, err
 }
@@ -161,6 +166,7 @@ INSERT INTO
     student_id,
     scheduled_date,
     timezone,
+    duration_mins,
     status,
     notes,
     lesson_format
@@ -171,15 +177,16 @@ VALUES
     $2,
     $3,
     $4,
+    COALESCE($5::INT, 60),
     COALESCE(
-      $5::schedules.lesson_status,
+      $6::schedules.lesson_status,
       'scheduled'
     ),
-    $6,
-    $7
+    $7,
+    $8
   )
 RETURNING
-  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date, timezone
+  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date, timezone, duration_mins
 `
 
 type CreateLessonParams struct {
@@ -187,6 +194,7 @@ type CreateLessonParams struct {
 	StudentID     uuid.UUID              `json:"student_id"`
 	ScheduledDate time.Time              `json:"scheduled_date"`
 	Timezone      string                 `json:"timezone"`
+	DurationMins  *int32                 `json:"duration_mins"`
 	Status        *SchedulesLessonStatus `json:"status"`
 	Notes         *string                `json:"notes"`
 	LessonFormat  SchedulesLessonFormat  `json:"lesson_format"`
@@ -199,6 +207,7 @@ func (q *Queries) CreateLesson(ctx context.Context, arg CreateLessonParams) (Sch
 		arg.StudentID,
 		arg.ScheduledDate,
 		arg.Timezone,
+		arg.DurationMins,
 		arg.Status,
 		arg.Notes,
 		arg.LessonFormat,
@@ -216,6 +225,7 @@ func (q *Queries) CreateLesson(ctx context.Context, arg CreateLessonParams) (Sch
 		&i.UpdatedAt,
 		&i.OccurrenceDate,
 		&i.Timezone,
+		&i.DurationMins,
 	)
 	return i, err
 }
@@ -388,7 +398,7 @@ func (q *Queries) DeleteSchedule(ctx context.Context, id int64) (int64, error) {
 
 const getLesson = `-- name: GetLesson :one
 SELECT
-  id, schedule_id, student_id, scheduled_date, timezone, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
+  id, schedule_id, student_id, scheduled_date, timezone, duration_mins, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
 FROM
   schedules.lesson_details
 WHERE
@@ -405,6 +415,7 @@ func (q *Queries) GetLesson(ctx context.Context, id int64) (SchedulesLessonDetai
 		&i.StudentID,
 		&i.ScheduledDate,
 		&i.Timezone,
+		&i.DurationMins,
 		&i.Status,
 		&i.Notes,
 		&i.LessonFormat,
@@ -423,7 +434,7 @@ func (q *Queries) GetLesson(ctx context.Context, id int64) (SchedulesLessonDetai
 
 const getLessonForUpdate = `-- name: GetLessonForUpdate :one
 SELECT
-  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date, timezone
+  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date, timezone, duration_mins
 FROM
   schedules.lesson_occurrences
 WHERE
@@ -448,6 +459,7 @@ func (q *Queries) GetLessonForUpdate(ctx context.Context, id int64) (SchedulesLe
 		&i.UpdatedAt,
 		&i.OccurrenceDate,
 		&i.Timezone,
+		&i.DurationMins,
 	)
 	return i, err
 }
@@ -512,7 +524,7 @@ func (q *Queries) GetSchedule(ctx context.Context, id int64) (GetScheduleRow, er
 
 const getUpcomingLesson = `-- name: GetUpcomingLesson :one
 SELECT
-  id, schedule_id, student_id, scheduled_date, timezone, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
+  id, schedule_id, student_id, scheduled_date, timezone, duration_mins, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
 FROM
   schedules.lesson_details
 WHERE
@@ -534,6 +546,7 @@ func (q *Queries) GetUpcomingLesson(ctx context.Context, startsAfter time.Time) 
 		&i.StudentID,
 		&i.ScheduledDate,
 		&i.Timezone,
+		&i.DurationMins,
 		&i.Status,
 		&i.Notes,
 		&i.LessonFormat,
@@ -552,7 +565,7 @@ func (q *Queries) GetUpcomingLesson(ctx context.Context, startsAfter time.Time) 
 
 const getUpcomingLessonByStudent = `-- name: GetUpcomingLessonByStudent :one
 SELECT
-  id, schedule_id, student_id, scheduled_date, timezone, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
+  id, schedule_id, student_id, scheduled_date, timezone, duration_mins, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
 FROM
   schedules.lesson_details
 WHERE
@@ -580,6 +593,7 @@ func (q *Queries) GetUpcomingLessonByStudent(ctx context.Context, arg GetUpcomin
 		&i.StudentID,
 		&i.ScheduledDate,
 		&i.Timezone,
+		&i.DurationMins,
 		&i.Status,
 		&i.Notes,
 		&i.LessonFormat,
@@ -598,7 +612,7 @@ func (q *Queries) GetUpcomingLessonByStudent(ctx context.Context, arg GetUpcomin
 
 const listGeneratedLessons = `-- name: ListGeneratedLessons :many
 SELECT
-  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date, timezone
+  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date, timezone, duration_mins
 FROM
   schedules.lesson_occurrences
 WHERE
@@ -637,6 +651,7 @@ func (q *Queries) ListGeneratedLessons(ctx context.Context, arg ListGeneratedLes
 			&i.UpdatedAt,
 			&i.OccurrenceDate,
 			&i.Timezone,
+			&i.DurationMins,
 		); err != nil {
 			return nil, err
 		}
@@ -650,7 +665,7 @@ func (q *Queries) ListGeneratedLessons(ctx context.Context, arg ListGeneratedLes
 
 const listLessonsBetween = `-- name: ListLessonsBetween :many
 SELECT
-  id, schedule_id, student_id, scheduled_date, timezone, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
+  id, schedule_id, student_id, scheduled_date, timezone, duration_mins, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
 FROM
   schedules.lesson_details
 WHERE
@@ -681,6 +696,7 @@ func (q *Queries) ListLessonsBetween(ctx context.Context, arg ListLessonsBetween
 			&i.StudentID,
 			&i.ScheduledDate,
 			&i.Timezone,
+			&i.DurationMins,
 			&i.Status,
 			&i.Notes,
 			&i.LessonFormat,
@@ -706,7 +722,7 @@ func (q *Queries) ListLessonsBetween(ctx context.Context, arg ListLessonsBetween
 
 const listLessonsBySchedule = `-- name: ListLessonsBySchedule :many
 SELECT
-  id, schedule_id, student_id, scheduled_date, timezone, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
+  id, schedule_id, student_id, scheduled_date, timezone, duration_mins, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
 FROM
   schedules.lesson_details
 WHERE
@@ -739,6 +755,7 @@ func (q *Queries) ListLessonsBySchedule(ctx context.Context, arg ListLessonsBySc
 			&i.StudentID,
 			&i.ScheduledDate,
 			&i.Timezone,
+			&i.DurationMins,
 			&i.Status,
 			&i.Notes,
 			&i.LessonFormat,
@@ -764,7 +781,7 @@ func (q *Queries) ListLessonsBySchedule(ctx context.Context, arg ListLessonsBySc
 
 const listLessonsByStudent = `-- name: ListLessonsByStudent :many
 SELECT
-  id, schedule_id, student_id, scheduled_date, timezone, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
+  id, schedule_id, student_id, scheduled_date, timezone, duration_mins, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
 FROM
   schedules.lesson_details
 WHERE
@@ -790,6 +807,7 @@ func (q *Queries) ListLessonsByStudent(ctx context.Context, studentID uuid.UUID)
 			&i.StudentID,
 			&i.ScheduledDate,
 			&i.Timezone,
+			&i.DurationMins,
 			&i.Status,
 			&i.Notes,
 			&i.LessonFormat,
@@ -1014,25 +1032,28 @@ SET
   occurrence_date = $1::DATE,
   scheduled_date = $2,
   timezone = $3,
-  lesson_format = $4
+  duration_mins = $4,
+  lesson_format = $5
 WHERE
-  id = $5
+  id = $6
 `
 
 type UpdateGeneratedLessonParams struct {
 	OccurrenceDate time.Time             `json:"occurrence_date"`
 	ScheduledDate  time.Time             `json:"scheduled_date"`
 	Timezone       string                `json:"timezone"`
+	DurationMins   int32                 `json:"duration_mins"`
 	LessonFormat   SchedulesLessonFormat `json:"lesson_format"`
 	ID             int64                 `json:"id"`
 }
 
-// Moves a generated lesson to a new slot, time, timezone and format
+// Moves a generated lesson to a new slot, time, timezone, length and format
 func (q *Queries) UpdateGeneratedLesson(ctx context.Context, arg UpdateGeneratedLessonParams) error {
 	_, err := q.db.Exec(ctx, updateGeneratedLesson,
 		arg.OccurrenceDate,
 		arg.ScheduledDate,
 		arg.Timezone,
+		arg.DurationMins,
 		arg.LessonFormat,
 		arg.ID,
 	)
@@ -1050,22 +1071,26 @@ SET
     WHEN $3::BOOLEAN THEN $4::TIMESTAMPTZ
     ELSE scheduled_date
   END,
+  duration_mins = CASE
+    WHEN $5::BOOLEAN THEN $6::INT
+    ELSE duration_mins
+  END,
   status = CASE
-    WHEN $5::BOOLEAN THEN $6::schedules.lesson_status
+    WHEN $7::BOOLEAN THEN $8::schedules.lesson_status
     ELSE status
   END,
   notes = CASE
-    WHEN $7::BOOLEAN THEN $8::TEXT
+    WHEN $9::BOOLEAN THEN $10::TEXT
     ELSE notes
   END,
   lesson_format = CASE
-    WHEN $9::BOOLEAN THEN $10::schedules.lesson_format
+    WHEN $11::BOOLEAN THEN $12::schedules.lesson_format
     ELSE lesson_format
   END
 WHERE
-  id = $11
+  id = $13
 RETURNING
-  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date, timezone
+  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, occurrence_date, timezone, duration_mins
 `
 
 type UpdateLessonParams struct {
@@ -1073,6 +1098,8 @@ type UpdateLessonParams struct {
 	ScheduleID          *int64                `json:"schedule_id"`
 	UpdateScheduledDate bool                  `json:"update_scheduled_date"`
 	ScheduledDate       time.Time             `json:"scheduled_date"`
+	UpdateDurationMins  bool                  `json:"update_duration_mins"`
+	DurationMins        int32                 `json:"duration_mins"`
 	UpdateStatus        bool                  `json:"update_status"`
 	Status              SchedulesLessonStatus `json:"status"`
 	UpdateNotes         bool                  `json:"update_notes"`
@@ -1089,6 +1116,8 @@ func (q *Queries) UpdateLesson(ctx context.Context, arg UpdateLessonParams) (Sch
 		arg.ScheduleID,
 		arg.UpdateScheduledDate,
 		arg.ScheduledDate,
+		arg.UpdateDurationMins,
+		arg.DurationMins,
 		arg.UpdateStatus,
 		arg.Status,
 		arg.UpdateNotes,
@@ -1110,6 +1139,7 @@ func (q *Queries) UpdateLesson(ctx context.Context, arg UpdateLessonParams) (Sch
 		&i.UpdatedAt,
 		&i.OccurrenceDate,
 		&i.Timezone,
+		&i.DurationMins,
 	)
 	return i, err
 }
