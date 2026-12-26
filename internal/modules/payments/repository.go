@@ -30,6 +30,22 @@ type Repository interface {
 	UpdateZelleDetails(ctx context.Context, paymentMethodId uuid.UUID, details ZelleDetails) error
 	UpdatePaypalDetails(ctx context.Context, paymentMethodId uuid.UUID, handle string) error
 	UpdateVenmoDetails(ctx context.Context, paymentMethodId uuid.UUID, username string) error
+	DeletePaymentMethod(ctx context.Context, id uuid.UUID) error
+
+	// Payments
+	CreatePayment(ctx context.Context, input CreatePaymentInput) (payment Payment, created bool, err error)
+	GetPayment(ctx context.Context, id uuid.UUID) (Payment, error)
+	ListPaymentsByStudent(ctx context.Context, studentId uuid.UUID) ([]Payment, error)
+	UpdatePayment(ctx context.Context, input UpdatePaymentInput) (Payment, error)
+	SetPaymentStatus(ctx context.Context, input SetPaymentStatusInput) (Payment, error)
+	VoidPayment(ctx context.Context, id uuid.UUID, voidedAt time.Time) (Payment, error)
+
+	// Charges
+	CreateCharge(ctx context.Context, input CreateChargeInput) (Charge, error)
+	GetCharge(ctx context.Context, id uuid.UUID) (Charge, error)
+	GetActiveChargeBySource(ctx context.Context, sourceType ChargeSource, sourceId string) (Charge, error)
+	ListChargesByStudent(ctx context.Context, studentId uuid.UUID) ([]Charge, error)
+	VoidCharge(ctx context.Context, id uuid.UUID, voidedAt time.Time) (Charge, error)
 
 	// Ledger totals
 	GetLedgerTotals(ctx context.Context, studentId uuid.UUID) (LedgerTotals, error)

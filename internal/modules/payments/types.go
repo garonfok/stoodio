@@ -160,3 +160,62 @@ type CreateChargeInput struct {
 	SourceID    string
 	ChargeDate  time.Time // for a lesson, its date in the schedule's timezone
 }
+
+// AccountBalance is what a student owes. It's negative if they've paid ahead
+type AccountBalance struct {
+	StudentID    uuid.UUID
+	BalanceCents int64
+	Totals       LedgerTotals
+}
+
+// AddPaymentMethodInput needs the details for its Method: Zelle, PaypalHandle or
+// VenmoUsername. Cash and check have none
+type AddPaymentMethodInput struct {
+	BillingProfileID uuid.UUID
+	Method           TransactionMethod
+	Zelle            *ZelleDetails
+	PaypalHandle     *string
+	VenmoUsername    *string
+}
+
+// UpdatePaymentMethodInput replaces a method's details. Set only the one that
+// matches the method
+type UpdatePaymentMethodInput struct {
+	ID            uuid.UUID
+	Zelle         *ZelleDetails
+	PaypalHandle  *string
+	VenmoUsername *string
+}
+
+type RecordPaymentInput struct {
+	IdempotencyKey    uuid.UUID
+	StudentID         uuid.UUID
+	AmountCents       int64
+	Method            TransactionMethod
+	Status            *PaymentStatus // pending or cleared; nil lets the service decide
+	ExternalReference *string
+	ReceivedAt        *time.Time // nil means now
+}
+
+// AddChargeInput is for anything except a lesson, such as a late fee or books
+type AddChargeInput struct {
+	IdempotencyKey uuid.UUID
+	StudentID      uuid.UUID
+	AmountCents    int64
+	Description    string
+	SourceType     ChargeSource
+	ChargeDate     time.Time
+}
+
+// ReplaceChargeInput changes what a charge costs, for a discount or a free lesson
+type ReplaceChargeInput struct {
+	ID          uuid.UUID
+	AmountCents int64
+	Description string
+}
+
+type ChargeLessonInput struct {
+	LessonID   int64
+	StudentID  uuid.UUID
+	LessonDate time.Time // in the schedule's timezone
+}
