@@ -47,6 +47,8 @@ type Querier interface {
 	ListGeneratedLessons(ctx context.Context, arg ListGeneratedLessonsParams) ([]SchedulesLessonOccurrence, error)
 	// Retrieves all lessons happening between two timestamps
 	ListLessonsBetween(ctx context.Context, arg ListLessonsBetweenParams) ([]SchedulesLessonDetail, error)
+	// Retrieves a schedule's lessons with a given status, from a given time onwards
+	ListLessonsBySchedule(ctx context.Context, arg ListLessonsByScheduleParams) ([]SchedulesLessonDetail, error)
 	// Retrieves all of a student's lessons, newest first
 	ListLessonsByStudent(ctx context.Context, studentID uuid.UUID) ([]SchedulesLessonDetail, error)
 	// Retrieves a student's recurring lesson schedules with the default location

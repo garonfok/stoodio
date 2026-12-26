@@ -688,6 +688,63 @@ func (q *Queries) ListLessonsBetween(ctx context.Context, arg ListLessonsBetween
 	return items, nil
 }
 
+const listLessonsBySchedule = `-- name: ListLessonsBySchedule :many
+SELECT
+  id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
+FROM
+  schedules.lesson_details
+WHERE
+  schedule_id = $1::BIGINT
+  AND scheduled_date >= $2
+  AND status = $3::schedules.lesson_status
+ORDER BY
+  scheduled_date ASC
+`
+
+type ListLessonsByScheduleParams struct {
+	ScheduleID   int64                 `json:"schedule_id"`
+	StartsFrom   time.Time             `json:"starts_from"`
+	LessonStatus SchedulesLessonStatus `json:"lesson_status"`
+}
+
+// Retrieves a schedule's lessons with a given status, from a given time onwards
+func (q *Queries) ListLessonsBySchedule(ctx context.Context, arg ListLessonsByScheduleParams) ([]SchedulesLessonDetail, error) {
+	rows, err := q.db.Query(ctx, listLessonsBySchedule, arg.ScheduleID, arg.StartsFrom, arg.LessonStatus)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SchedulesLessonDetail{}
+	for rows.Next() {
+		var i SchedulesLessonDetail
+		if err := rows.Scan(
+			&i.ID,
+			&i.ScheduleID,
+			&i.StudentID,
+			&i.ScheduledDate,
+			&i.Status,
+			&i.Notes,
+			&i.LessonFormat,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OnlineLink,
+			&i.AddressName,
+			&i.AddressLine1,
+			&i.AddressLine2,
+			&i.AddressLocality,
+			&i.AddressAdminArea,
+			&i.AddressPostalCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLessonsByStudent = `-- name: ListLessonsByStudent :many
 SELECT
   id, schedule_id, student_id, scheduled_date, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code

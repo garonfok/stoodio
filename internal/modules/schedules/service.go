@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/google/uuid"
@@ -143,7 +144,10 @@ func (s *service) UpdateSchedule(ctx context.Context, input UpdateScheduleInput)
 //   - its old or new time has already passed
 //
 // Every lesson's slot moves, even if the lesson itself doesn't. That way
-// CreateLessonsForMonth knows the week already has a lesson
+// CreateLessonsForMonth knows the week already has a lesson.
+//
+// If the new day falls in a month more often than the old one, it also creates
+// the lesson that's missing. See monthGaps
 func (s *service) moveUpcomingLessons(ctx context.Context, old Schedule, updated Schedule) error {
 	oldLocation, err := loadLocation(old)
 	if err != nil {
@@ -156,14 +160,25 @@ func (s *service) moveUpcomingLessons(ctx context.Context, old Schedule, updated
 
 	now := time.Now()
 	today := now.In(oldLocation)
-	weekStart := today.AddDate(0, 0, -int(today.Weekday()))
+	weekStart := time.Date(today.Year(), today.Month(), today.Day()-int(today.Weekday()), 0, 0, 0, 0, time.UTC)
 	days := int(weekdays[updated.DayOfWeek] - weekdays[old.DayOfWeek])
 
-	lessons, err := s.repo.ListGeneratedLessons(ctx, old.ID, weekStart)
+	// Last week's lesson doesn't move, but this week can have a gap after it
+	lessons, err := s.repo.ListGeneratedLessons(ctx, old.ID, weekStart.AddDate(0, 0, -7))
 	if err != nil {
 		return err
 	}
+
+	var gaps []time.Time
 	for _, lesson := range lessons {
+		// A cancelled lesson next to the gap may mean the student has stopped
+		if lesson.Status != LSCancelledByStudent && lesson.Status != LSCancelledByTeacher {
+			gaps = append(gaps, monthGaps(lesson.OccurrenceDate, days)...)
+		}
+		if lesson.OccurrenceDate.Before(weekStart) {
+			continue
+		}
+
 		oldTime := startsOn(old, lesson.OccurrenceDate, oldLocation)
 		lesson.OccurrenceDate = lesson.OccurrenceDate.AddDate(0, 0, days)
 		newTime := startsOn(updated, lesson.OccurrenceDate, newLocation)
@@ -178,23 +193,98 @@ func (s *service) moveUpcomingLessons(ctx context.Context, old Schedule, updated
 			return err
 		}
 	}
+
+	// Fill gaps last, so a lesson that just moved there isn't created twice
+	for _, date := range gaps {
+		startsAt := startsOn(updated, date, newLocation)
+		if startsAt.Before(now) {
+			continue
+		}
+		if _, _, err := s.createFromSchedule(ctx, updated, startsAt); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
+// SetDefaultOnlineLink also updates the schedule's upcoming lessons, except
+// ones that were given their own link
 func (s *service) SetDefaultOnlineLink(ctx context.Context, scheduleId int64, link string) error {
-	_, err := s.repo.UpdateDefaultOnlineMeetingLink(ctx, scheduleId, link)
-	if errors.Is(err, ErrOnlineLinkNotFound) {
-		_, err = s.repo.CreateDefaultOnlineMeetingLink(ctx, scheduleId, link)
-	}
-	return err
+	return s.uow.Do(ctx, func(ctx context.Context) error {
+		old, lessons, err := s.lockWithUpcomingLessons(ctx, scheduleId)
+		if err != nil {
+			return err
+		}
+
+		_, err = s.repo.UpdateDefaultOnlineMeetingLink(ctx, scheduleId, link)
+		if errors.Is(err, ErrOnlineLinkNotFound) {
+			_, err = s.repo.CreateDefaultOnlineMeetingLink(ctx, scheduleId, link)
+		}
+		if err != nil {
+			return err
+		}
+
+		for _, lesson := range lessons {
+			if !usesDefault(lesson.OnlineLink, old.DefaultOnlineLink) {
+				continue
+			}
+			if err := s.SetLessonOnlineLink(ctx, lesson.ID, link); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
+// SetDefaultAddress also updates the schedule's upcoming lessons, except ones
+// that were given their own address
 func (s *service) SetDefaultAddress(ctx context.Context, scheduleId int64, address Address) error {
-	_, err := s.repo.UpdateDefaultAddress(ctx, replaceAddress(scheduleId, address))
-	if errors.Is(err, ErrAddressNotFound) {
-		_, err = s.repo.CreateDefaultAddress(ctx, scheduleId, address)
+	return s.uow.Do(ctx, func(ctx context.Context) error {
+		old, lessons, err := s.lockWithUpcomingLessons(ctx, scheduleId)
+		if err != nil {
+			return err
+		}
+
+		_, err = s.repo.UpdateDefaultAddress(ctx, replaceAddress(scheduleId, address))
+		if errors.Is(err, ErrAddressNotFound) {
+			_, err = s.repo.CreateDefaultAddress(ctx, scheduleId, address)
+		}
+		if err != nil {
+			return err
+		}
+
+		for _, lesson := range lessons {
+			if !usesDefault(lesson.Address, old.DefaultAddress) {
+				continue
+			}
+			if err := s.SetLessonAddress(ctx, lesson.ID, address); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// lockWithUpcomingLessons locks a schedule, so call it inside a unit of work
+func (s *service) lockWithUpcomingLessons(ctx context.Context, scheduleId int64) (Schedule, []Lesson, error) {
+	if err := s.repo.LockSchedule(ctx, scheduleId); err != nil {
+		return Schedule{}, nil, err
 	}
-	return err
+	schedule, err := s.repo.GetSchedule(ctx, scheduleId)
+	if err != nil {
+		return Schedule{}, nil, err
+	}
+	lessons, err := s.repo.ListLessonsBySchedule(ctx, scheduleId, time.Now(), LSScheduled)
+	if err != nil {
+		return Schedule{}, nil, err
+	}
+	return schedule, lessons, nil
+}
+
+// usesDefault reports whether a lesson's link or address is still its
+// schedule's default, or missing
+func usesDefault[T any](current *T, scheduleDefault *T) bool {
+	return current == nil || reflect.DeepEqual(current, scheduleDefault)
 }
 
 // replaceAddress marks every field as set, so fields the new address doesn't
@@ -311,23 +401,12 @@ func (s *service) createStudentLessons(ctx context.Context, studentId uuid.UUID,
 					continue
 				}
 
-				lesson, isNew, err := s.repo.CreateGeneratedLesson(ctx, CreateGeneratedLessonInput{
-					ScheduleID:     schedule.ID,
-					StudentID:      schedule.StudentID,
-					ScheduledDate:  date,
-					OccurrenceDate: date,
-					Format:         schedule.Format,
-				})
+				lesson, isNew, err := s.createFromSchedule(ctx, schedule, date)
 				if err != nil {
 					return err
 				}
 				if !isNew {
 					continue
-				}
-
-				// Copy both, so the lesson has what it needs if its format is switched
-				if err := s.addLessonLocation(ctx, &lesson, schedule.DefaultOnlineLink, schedule.DefaultAddress); err != nil {
-					return err
 				}
 				created = append(created, lesson)
 			}
@@ -338,6 +417,27 @@ func (s *service) createStudentLessons(ctx context.Context, studentId uuid.UUID,
 		return nil, err
 	}
 	return created, nil
+}
+
+// createFromSchedule creates one of a schedule's lessons, unless there already
+// is one for that date. Call it inside a unit of work
+func (s *service) createFromSchedule(ctx context.Context, schedule Schedule, startsAt time.Time) (lesson Lesson, isNew bool, err error) {
+	lesson, isNew, err = s.repo.CreateGeneratedLesson(ctx, CreateGeneratedLessonInput{
+		ScheduleID:     schedule.ID,
+		StudentID:      schedule.StudentID,
+		ScheduledDate:  startsAt,
+		OccurrenceDate: startsAt,
+		Format:         schedule.Format,
+	})
+	if err != nil || !isNew {
+		return Lesson{}, false, err
+	}
+
+	// Copy both, so the lesson has what it needs if its format is switched
+	if err := s.addLessonLocation(ctx, &lesson, schedule.DefaultOnlineLink, schedule.DefaultAddress); err != nil {
+		return Lesson{}, false, err
+	}
+	return lesson, true, nil
 }
 
 func (s *service) GetLesson(ctx context.Context, id int64) (Lesson, error) {
@@ -563,6 +663,24 @@ func lessonDates(schedule Schedule, year int, month time.Month) ([]time.Time, er
 		dates = append(dates, date)
 	}
 	return dates, nil
+}
+
+// monthGaps finds dates that a schedule's new day has in a month, but its old
+// day didn't. March 2027 has four Thursdays but five Tuesdays, so moving from
+// Thursday to Tuesday leaves no lesson to move to March 30.
+//
+// slot is the date of an existing lesson, which shows that its month has been
+// created, and days is how far the schedule moved
+func monthGaps(slot time.Time, days int) []time.Time {
+	var gaps []time.Time
+	for _, week := range []int{-7, 7} {
+		oldDay := slot.AddDate(0, 0, week)
+		newDay := oldDay.AddDate(0, 0, days)
+		if oldDay.Month() != slot.Month() && newDay.Month() == slot.Month() {
+			gaps = append(gaps, newDay)
+		}
+	}
+	return gaps
 }
 
 // startsOn returns when a schedule's lesson starts on a given date

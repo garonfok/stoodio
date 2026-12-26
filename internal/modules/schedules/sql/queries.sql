@@ -275,6 +275,19 @@ ORDER BY
   occurrence_date
 FOR UPDATE;
 
+-- name: ListLessonsBySchedule :many
+-- Retrieves a schedule's lessons with a given status, from a given time onwards
+SELECT
+  *
+FROM
+  schedules.lesson_details
+WHERE
+  schedule_id = sqlc.arg (schedule_id)::BIGINT
+  AND scheduled_date >= sqlc.arg (starts_from)
+  AND status = sqlc.arg (lesson_status)::schedules.lesson_status
+ORDER BY
+  scheduled_date ASC;
+
 -- name: UpdateSchedule :one
 -- Updates a schedule and returns the updated record
 UPDATE schedules.lesson_schedules

@@ -36,6 +36,7 @@ type Repository interface {
 	ListLessonsBetween(ctx context.Context, startsAt time.Time, endsAt time.Time) ([]Lesson, error)
 	ListLessonsByStudent(ctx context.Context, studentId uuid.UUID) ([]Lesson, error)
 	UpdateLesson(ctx context.Context, input UpdateLessonInput) (Lesson, error)
+	ListLessonsBySchedule(ctx context.Context, scheduleId int64, startsFrom time.Time, status LessonStatus) ([]Lesson, error)
 	ListGeneratedLessons(ctx context.Context, scheduleId int64, firstDate time.Time) ([]GeneratedLesson, error)
 	UpdateGeneratedLesson(ctx context.Context, lesson GeneratedLesson) error
 	UpdateLessonStatusBySchedule(ctx context.Context, scheduleId int64, startsFrom time.Time, from LessonStatus, to LessonStatus) (int, error)
@@ -491,6 +492,28 @@ func (r *repository) LockSchedule(ctx context.Context, id int64) error {
 		return fmt.Errorf("failed to lock schedule: %w", err)
 	}
 	return nil
+}
+
+func (r *repository) ListLessonsBySchedule(ctx context.Context, scheduleId int64, startsFrom time.Time, status LessonStatus) ([]Lesson, error) {
+	lessonStatus, err := toDBLessonStatus(status)
+	if err != nil {
+		return nil, err
+	}
+
+	records, err := r.q(ctx).ListLessonsBySchedule(ctx, schedules.ListLessonsByScheduleParams{
+		ScheduleID:   scheduleId,
+		StartsFrom:   startsFrom,
+		LessonStatus: lessonStatus,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to list schedule's lessons: %w", err)
+	}
+
+	result := make([]Lesson, 0, len(records))
+	for _, record := range records {
+		result = append(result, toLessonDetail(record))
+	}
+	return result, nil
 }
 
 // ListGeneratedLessons also locks the lessons, so call it inside a unit of work
