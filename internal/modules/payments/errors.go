@@ -8,6 +8,7 @@ var (
 	ErrPaymentMethodNotFound  = errors.New("payment method not found")
 	ErrPaymentMethodExists    = errors.New("payment method already exists")
 	ErrPaymentNotFound        = errors.New("payment not found")
+	ErrPaymentNotActive       = errors.New("payment doesn't exist or is already voided")
 	ErrPaymentStatusConflict  = errors.New("payment status has changed")
 	ErrChargeNotFound         = errors.New("charge not found")
 	ErrChargeExists           = errors.New("already charged")

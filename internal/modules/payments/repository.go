@@ -30,21 +30,6 @@ type Repository interface {
 	UpdateZelleDetails(ctx context.Context, paymentMethodId uuid.UUID, details ZelleDetails) error
 	UpdatePaypalDetails(ctx context.Context, paymentMethodId uuid.UUID, handle string) error
 	UpdateVenmoDetails(ctx context.Context, paymentMethodId uuid.UUID, username string) error
-	DeletePaymentMethod(ctx context.Context, id uuid.UUID) error
-
-	// Payments
-	CreatePayment(ctx context.Context, input CreatePaymentInput) (payment Payment, created bool, err error)
-	GetPayment(ctx context.Context, id uuid.UUID) (Payment, error)
-	ListPaymentsByStudent(ctx context.Context, studentId uuid.UUID) ([]Payment, error)
-	UpdatePayment(ctx context.Context, input UpdatePaymentInput) (Payment, error)
-	SetPaymentStatus(ctx context.Context, input SetPaymentStatusInput) (Payment, error)
-
-	// Charges
-	CreateCharge(ctx context.Context, input CreateChargeInput) (Charge, error)
-	GetCharge(ctx context.Context, id uuid.UUID) (Charge, error)
-	GetActiveChargeBySource(ctx context.Context, sourceType ChargeSource, sourceId string) (Charge, error)
-	ListChargesByStudent(ctx context.Context, studentId uuid.UUID) ([]Charge, error)
-	VoidCharge(ctx context.Context, id uuid.UUID, voidedAt time.Time) (Charge, error)
 
 	// Ledger totals
 	GetLedgerTotals(ctx context.Context, studentId uuid.UUID) (LedgerTotals, error)
@@ -298,6 +283,7 @@ func (r *repository) GetPayment(ctx context.Context, id uuid.UUID) (Payment, err
 	return toPayment(record), nil
 }
 
+// ListPaymentsByStudent includes voided payments
 func (r *repository) ListPaymentsByStudent(ctx context.Context, studentId uuid.UUID) ([]Payment, error) {
 	records, err := r.q(ctx).ListPaymentsByStudent(ctx, studentId)
 	if err != nil {
@@ -329,13 +315,14 @@ func (r *repository) UpdatePayment(ctx context.Context, input UpdatePaymentInput
 		ReceivedAt:              input.ReceivedAt.ValueOr(time.Time{}),
 	})
 	if err != nil {
-		return Payment{}, mapNotFound(err, ErrPaymentNotFound, "failed to update payment")
+		return Payment{}, mapNotFound(err, ErrPaymentNotActive, "failed to update payment")
 	}
 	return toPayment(record), nil
 }
 
 // SetPaymentStatus returns ErrPaymentStatusConflict if the status is no longer
-// input.From. The service has already read the payment, so it does exist
+// input.From, or the payment was voided. The service has already read the
+// payment, so it does exist
 func (r *repository) SetPaymentStatus(ctx context.Context, input SetPaymentStatusInput) (Payment, error) {
 	from, err := toDBPaymentStatus(input.From)
 	if err != nil {
@@ -358,6 +345,17 @@ func (r *repository) SetPaymentStatus(ctx context.Context, input SetPaymentStatu
 	return toPayment(record), nil
 }
 
+func (r *repository) VoidPayment(ctx context.Context, id uuid.UUID, voidedAt time.Time) (Payment, error) {
+	record, err := r.q(ctx).VoidPayment(ctx, payments.VoidPaymentParams{
+		ID:       id,
+		VoidedAt: voidedAt,
+	})
+	if err != nil {
+		return Payment{}, mapNotFound(err, ErrPaymentNotActive, "failed to void payment")
+	}
+	return toPayment(record), nil
+}
+
 // ---------------------------------------------------------------------------
 // Charges
 // ---------------------------------------------------------------------------
@@ -376,6 +374,7 @@ func (r *repository) CreateCharge(ctx context.Context, input CreateChargeInput) 
 		Description: input.Description,
 		SourceType:  source,
 		SourceID:    input.SourceID,
+		ChargeDate:  input.ChargeDate,
 	})
 	if err != nil {
 		return Charge{}, mapWriteError(err, nil, ErrChargeExists, "failed to create charge")
@@ -520,6 +519,7 @@ func toPayment(record payments.PaymentsPayment) Payment {
 		SettledAt:         record.SettledAt,
 		CreatedAt:         record.CreatedAt,
 		UpdatedAt:         record.UpdatedAt,
+		VoidedAt:          record.VoidedAt,
 	}
 }
 
@@ -531,6 +531,7 @@ func toCharge(record payments.PaymentsCharge) Charge {
 		Description: record.Description,
 		SourceType:  ChargeSource(record.SourceType),
 		SourceID:    record.SourceID,
+		ChargeDate:  record.ChargeDate,
 		CreatedAt:   record.CreatedAt,
 		VoidedAt:    record.VoidedAt,
 	}

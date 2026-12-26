@@ -298,6 +298,7 @@ type PaymentsCharge struct {
 	SourceID    string               `json:"source_id"`
 	CreatedAt   time.Time            `json:"created_at"`
 	VoidedAt    *time.Time           `json:"voided_at"`
+	ChargeDate  pgtype.Date          `json:"charge_date"`
 }
 
 type PaymentsPayment struct {
@@ -312,6 +313,7 @@ type PaymentsPayment struct {
 	CreatedAt         time.Time                 `json:"created_at"`
 	UpdatedAt         time.Time                 `json:"updated_at"`
 	IdempotencyKey    uuid.UUID                 `json:"idempotency_key"`
+	VoidedAt          *time.Time                `json:"voided_at"`
 }
 
 type PaymentsPaymentMethod struct {

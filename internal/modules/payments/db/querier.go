@@ -36,8 +36,8 @@ type Querier interface {
 	GetBillingProfileByStudent(ctx context.Context, studentID uuid.UUID) (PaymentsBillingProfile, error)
 	// Retrieves a charge by its id
 	GetCharge(ctx context.Context, id uuid.UUID) (PaymentsCharge, error)
-	// Retrieves the sum of a student's charges, leaving out voided ones, and payments
-	// by status
+	// Retrieves the sum of a student's charges, and payments by status. Leaves out
+	// anything voided
 	GetLedgerTotals(ctx context.Context, studentID uuid.UUID) (GetLedgerTotalsRow, error)
 	// Retrieves a payment by its id
 	GetPayment(ctx context.Context, id uuid.UUID) (PaymentsPayment, error)
@@ -45,16 +45,16 @@ type Querier interface {
 	GetPaymentByIdempotencyKey(ctx context.Context, idempotencyKey uuid.UUID) (PaymentsPayment, error)
 	// Retrieves all charges associated with a student id, including voided ones
 	ListChargesByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsCharge, error)
-	// Sums each student's charges, leaving out voided ones, and their payments by
-	// status
+	// Sums each student's charges, and payments by status. Leaves out anything voided
 	ListLedgerTotals(ctx context.Context) ([]ListLedgerTotalsRow, error)
 	// Retrieves a billing profile's payment methods with their details
 	ListPaymentMethodsByBillingProfile(ctx context.Context, billingProfileID uuid.UUID) ([]ListPaymentMethodsByBillingProfileRow, error)
-	// Retrieves all payments associated with a student id
+	// Retrieves all payments associated with a student id, including voided ones
 	ListPaymentsByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsPayment, error)
 	// Updates a billing profile and returns the updated record
 	UpdateBillingProfile(ctx context.Context, arg UpdateBillingProfileParams) (PaymentsBillingProfile, error)
-	// Updates a payment and returns the updated record
+	// Updates a payment and returns the updated record. Returns no rows if it
+	// doesn't exist or is voided
 	UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (PaymentsPayment, error)
 	// Replaces a Paypal payment method's handle and returns the updated record
 	UpdatePaymentMethodPaypal(ctx context.Context, arg UpdatePaymentMethodPaypalParams) (PaymentsPaymentMethodPaypal, error)
@@ -67,6 +67,9 @@ type Querier interface {
 	// Voids a charge and returns the updated record. Returns no rows if it doesn't
 	// exist or is already voided
 	VoidCharge(ctx context.Context, arg VoidChargeParams) (PaymentsCharge, error)
+	// Voids a payment and returns the updated record. Returns no rows if it doesn't
+	// exist or is already voided
+	VoidPayment(ctx context.Context, arg VoidPaymentParams) (PaymentsPayment, error)
 }
 
 var _ Querier = (*Queries)(nil)

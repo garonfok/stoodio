@@ -48,7 +48,8 @@ INSERT INTO
     amount_cents,
     description,
     source_type,
-    source_id
+    source_id,
+    charge_date
   )
 VALUES
   (
@@ -56,10 +57,11 @@ VALUES
     $2,
     $3,
     $4,
-    $5
+    $5,
+    $6
   )
 RETURNING
-  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at
+  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at, charge_date
 `
 
 type CreateChargeParams struct {
@@ -68,6 +70,7 @@ type CreateChargeParams struct {
 	Description string               `json:"description"`
 	SourceType  PaymentsChargeSource `json:"source_type"`
 	SourceID    string               `json:"source_id"`
+	ChargeDate  time.Time            `json:"charge_date"`
 }
 
 // Creates a new charge and returns the created record
@@ -78,6 +81,7 @@ func (q *Queries) CreateCharge(ctx context.Context, arg CreateChargeParams) (Pay
 		arg.Description,
 		arg.SourceType,
 		arg.SourceID,
+		arg.ChargeDate,
 	)
 	var i PaymentsCharge
 	err := row.Scan(
@@ -89,6 +93,7 @@ func (q *Queries) CreateCharge(ctx context.Context, arg CreateChargeParams) (Pay
 		&i.SourceID,
 		&i.CreatedAt,
 		&i.VoidedAt,
+		&i.ChargeDate,
 	)
 	return i, err
 }
@@ -124,7 +129,7 @@ VALUES
   )
 ON CONFLICT (idempotency_key) DO NOTHING
 RETURNING
-  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key, voided_at
 `
 
 type CreatePaymentParams struct {
@@ -164,6 +169,7 @@ func (q *Queries) CreatePayment(ctx context.Context, arg CreatePaymentParams) (P
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IdempotencyKey,
+		&i.VoidedAt,
 	)
 	return i, err
 }
@@ -321,7 +327,7 @@ func (q *Queries) DeletePaymentMethod(ctx context.Context, id uuid.UUID) (int64,
 
 const getActiveChargeBySource = `-- name: GetActiveChargeBySource :one
 SELECT
-  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at
+  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at, charge_date
 FROM
   payments.charges
 WHERE
@@ -348,6 +354,7 @@ func (q *Queries) GetActiveChargeBySource(ctx context.Context, arg GetActiveChar
 		&i.SourceID,
 		&i.CreatedAt,
 		&i.VoidedAt,
+		&i.ChargeDate,
 	)
 	return i, err
 }
@@ -378,7 +385,7 @@ func (q *Queries) GetBillingProfileByStudent(ctx context.Context, studentID uuid
 
 const getCharge = `-- name: GetCharge :one
 SELECT
-  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at
+  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at, charge_date
 FROM
   payments.charges
 WHERE
@@ -398,6 +405,7 @@ func (q *Queries) GetCharge(ctx context.Context, id uuid.UUID) (PaymentsCharge, 
 		&i.SourceID,
 		&i.CreatedAt,
 		&i.VoidedAt,
+		&i.ChargeDate,
 	)
 	return i, err
 }
@@ -448,6 +456,7 @@ FROM
   payments.payments p
 WHERE
   p.student_id = $1
+  AND p.voided_at IS NULL
 `
 
 type GetLedgerTotalsRow struct {
@@ -458,8 +467,8 @@ type GetLedgerTotalsRow struct {
 	RefundedCents int64 `json:"refunded_cents"`
 }
 
-// Retrieves the sum of a student's charges, leaving out voided ones, and payments
-// by status
+// Retrieves the sum of a student's charges, and payments by status. Leaves out
+// anything voided
 func (q *Queries) GetLedgerTotals(ctx context.Context, studentID uuid.UUID) (GetLedgerTotalsRow, error) {
 	row := q.db.QueryRow(ctx, getLedgerTotals, studentID)
 	var i GetLedgerTotalsRow
@@ -475,7 +484,7 @@ func (q *Queries) GetLedgerTotals(ctx context.Context, studentID uuid.UUID) (Get
 
 const getPayment = `-- name: GetPayment :one
 SELECT
-  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key, voided_at
 FROM
   payments.payments
 WHERE
@@ -498,13 +507,14 @@ func (q *Queries) GetPayment(ctx context.Context, id uuid.UUID) (PaymentsPayment
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IdempotencyKey,
+		&i.VoidedAt,
 	)
 	return i, err
 }
 
 const getPaymentByIdempotencyKey = `-- name: GetPaymentByIdempotencyKey :one
 SELECT
-  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key, voided_at
 FROM
   payments.payments
 WHERE
@@ -527,19 +537,20 @@ func (q *Queries) GetPaymentByIdempotencyKey(ctx context.Context, idempotencyKey
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IdempotencyKey,
+		&i.VoidedAt,
 	)
 	return i, err
 }
 
 const listChargesByStudent = `-- name: ListChargesByStudent :many
 SELECT
-  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at
+  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at, charge_date
 FROM
   payments.charges
 WHERE
   student_id = $1
 ORDER BY
-  created_at DESC,
+  charge_date DESC,
   id DESC
 `
 
@@ -562,6 +573,7 @@ func (q *Queries) ListChargesByStudent(ctx context.Context, studentID uuid.UUID)
 			&i.SourceID,
 			&i.CreatedAt,
 			&i.VoidedAt,
+			&i.ChargeDate,
 		); err != nil {
 			return nil, err
 		}
@@ -607,6 +619,8 @@ WITH
       ) AS refunded_cents
     FROM
       payments.payments
+    WHERE
+      voided_at IS NULL
     GROUP BY
       student_id
   ),
@@ -653,8 +667,7 @@ type ListLedgerTotalsRow struct {
 	RefundedCents    int64      `json:"refunded_cents"`
 }
 
-// Sums each student's charges, leaving out voided ones, and their payments by
-// status
+// Sums each student's charges, and payments by status. Leaves out anything voided
 func (q *Queries) ListLedgerTotals(ctx context.Context) ([]ListLedgerTotalsRow, error) {
 	rows, err := q.db.Query(ctx, listLedgerTotals)
 	if err != nil {
@@ -758,7 +771,7 @@ func (q *Queries) ListPaymentMethodsByBillingProfile(ctx context.Context, billin
 
 const listPaymentsByStudent = `-- name: ListPaymentsByStudent :many
 SELECT
-  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key, voided_at
 FROM
   payments.payments
 WHERE
@@ -768,7 +781,7 @@ ORDER BY
   id DESC
 `
 
-// Retrieves all payments associated with a student id
+// Retrieves all payments associated with a student id, including voided ones
 func (q *Queries) ListPaymentsByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsPayment, error) {
 	rows, err := q.db.Query(ctx, listPaymentsByStudent, studentID)
 	if err != nil {
@@ -790,6 +803,7 @@ func (q *Queries) ListPaymentsByStudent(ctx context.Context, studentID uuid.UUID
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.IdempotencyKey,
+			&i.VoidedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -868,8 +882,9 @@ SET
   END
 WHERE
   id = $9
+  AND voided_at IS NULL
 RETURNING
-  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key, voided_at
 `
 
 type UpdatePaymentParams struct {
@@ -884,7 +899,8 @@ type UpdatePaymentParams struct {
 	ID                      uuid.UUID                 `json:"id"`
 }
 
-// Updates a payment and returns the updated record
+// Updates a payment and returns the updated record. Returns no rows if it
+// doesn't exist or is voided
 func (q *Queries) UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (PaymentsPayment, error) {
 	row := q.db.QueryRow(ctx, updatePayment,
 		arg.UpdateAmountCents,
@@ -910,6 +926,7 @@ func (q *Queries) UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (P
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IdempotencyKey,
+		&i.VoidedAt,
 	)
 	return i, err
 }
@@ -1010,8 +1027,9 @@ SET
 WHERE
   id = $3
   AND status = $4::payments.payment_status
+  AND voided_at IS NULL
 RETURNING
-  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key, voided_at
 `
 
 type UpdatePaymentStatusParams struct {
@@ -1042,6 +1060,7 @@ func (q *Queries) UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStat
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IdempotencyKey,
+		&i.VoidedAt,
 	)
 	return i, err
 }
@@ -1054,7 +1073,7 @@ WHERE
   id = $2
   AND voided_at IS NULL
 RETURNING
-  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at
+  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at, charge_date
 `
 
 type VoidChargeParams struct {
@@ -1075,6 +1094,45 @@ func (q *Queries) VoidCharge(ctx context.Context, arg VoidChargeParams) (Payment
 		&i.SourceType,
 		&i.SourceID,
 		&i.CreatedAt,
+		&i.VoidedAt,
+		&i.ChargeDate,
+	)
+	return i, err
+}
+
+const voidPayment = `-- name: VoidPayment :one
+UPDATE payments.payments
+SET
+  voided_at = $1::TIMESTAMPTZ
+WHERE
+  id = $2
+  AND voided_at IS NULL
+RETURNING
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key, voided_at
+`
+
+type VoidPaymentParams struct {
+	VoidedAt time.Time `json:"voided_at"`
+	ID       uuid.UUID `json:"id"`
+}
+
+// Voids a payment and returns the updated record. Returns no rows if it doesn't
+// exist or is already voided
+func (q *Queries) VoidPayment(ctx context.Context, arg VoidPaymentParams) (PaymentsPayment, error) {
+	row := q.db.QueryRow(ctx, voidPayment, arg.VoidedAt, arg.ID)
+	var i PaymentsPayment
+	err := row.Scan(
+		&i.ID,
+		&i.StudentID,
+		&i.AmountCents,
+		&i.TransactionMethod,
+		&i.Status,
+		&i.ExternalReference,
+		&i.ReceivedAt,
+		&i.SettledAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IdempotencyKey,
 		&i.VoidedAt,
 	)
 	return i, err

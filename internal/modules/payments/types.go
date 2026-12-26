@@ -67,7 +67,8 @@ type ZelleDetails struct {
 	Tag           *string
 }
 
-// Payment is money received from a student
+// Payment is money received from a student. It's voided if it was recorded by
+// mistake, which is different from giving the money back (refunded)
 type Payment struct {
 	ID                uuid.UUID
 	IdempotencyKey    uuid.UUID
@@ -80,6 +81,7 @@ type Payment struct {
 	SettledAt         *time.Time
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	VoidedAt          *time.Time
 }
 
 // Charge is money a student owes. It counts toward the balance until it's voided
@@ -90,12 +92,13 @@ type Charge struct {
 	Description string
 	SourceType  ChargeSource
 	SourceID    string
+	ChargeDate  time.Time // the day it's for, not when it was created; only the date is meaningful
 	CreatedAt   time.Time
 	VoidedAt    *time.Time
 }
 
-// LedgerTotals adds up a student's charges, without voided ones, and their
-// payments by status
+// LedgerTotals adds up a student's charges, and their payments by status. It
+// leaves out anything voided
 type LedgerTotals struct {
 	ChargedCents  int64
 	PendingCents  int64
@@ -140,7 +143,8 @@ type UpdatePaymentInput struct {
 	ReceivedAt        optional.Optional[time.Time]
 }
 
-// SetPaymentStatusInput only applies if the payment's status is still From
+// SetPaymentStatusInput only applies if the payment's status is still From and
+// it isn't voided
 type SetPaymentStatusInput struct {
 	ID        uuid.UUID
 	From      PaymentStatus
@@ -154,4 +158,5 @@ type CreateChargeInput struct {
 	Description string
 	SourceType  ChargeSource
 	SourceID    string
+	ChargeDate  time.Time // for a lesson, its date in the schedule's timezone
 }

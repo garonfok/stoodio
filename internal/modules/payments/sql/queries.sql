@@ -98,7 +98,8 @@ INSERT INTO
     amount_cents,
     description,
     source_type,
-    source_id
+    source_id,
+    charge_date
   )
 VALUES
   (
@@ -106,7 +107,8 @@ VALUES
     sqlc.arg (amount_cents),
     sqlc.arg (description),
     sqlc.arg (source_type),
-    sqlc.arg (source_id)
+    sqlc.arg (source_id),
+    sqlc.arg (charge_date)
   )
 RETURNING
   *;
@@ -134,6 +136,18 @@ SET
   END
 WHERE
   id = sqlc.arg (id)
+RETURNING
+  *;
+
+-- name: VoidPayment :one
+-- Voids a payment and returns the updated record. Returns no rows if it doesn't
+-- exist or is already voided
+UPDATE payments.payments
+SET
+  voided_at = sqlc.arg (voided_at)::TIMESTAMPTZ
+WHERE
+  id = sqlc.arg (id)
+  AND voided_at IS NULL
 RETURNING
   *;
 
@@ -183,7 +197,8 @@ RETURNING
   *;
 
 -- name: UpdatePayment :one
--- Updates a payment and returns the updated record
+-- Updates a payment and returns the updated record. Returns no rows if it
+-- doesn't exist or is voided
 UPDATE payments.payments
 SET
   amount_cents = CASE
@@ -204,6 +219,7 @@ SET
   END
 WHERE
   id = sqlc.arg (id)
+  AND voided_at IS NULL
 RETURNING
   *;
 
@@ -216,6 +232,7 @@ SET
 WHERE
   id = sqlc.arg (id)
   AND status = sqlc.arg (expected_status)::payments.payment_status
+  AND voided_at IS NULL
 RETURNING
   *;
 
@@ -264,7 +281,7 @@ WHERE
   idempotency_key = sqlc.arg (idempotency_key);
 
 -- name: ListPaymentsByStudent :many
--- Retrieves all payments associated with a student id
+-- Retrieves all payments associated with a student id, including voided ones
 SELECT
   *
 FROM
@@ -304,12 +321,12 @@ FROM
 WHERE
   student_id = sqlc.arg (student_id)
 ORDER BY
-  created_at DESC,
+  charge_date DESC,
   id DESC;
 
 -- name: GetLedgerTotals :one
--- Retrieves the sum of a student's charges, leaving out voided ones, and payments
--- by status
+-- Retrieves the sum of a student's charges, and payments by status. Leaves out
+-- anything voided
 SELECT
   COALESCE(
     (
@@ -354,11 +371,11 @@ SELECT
 FROM
   payments.payments p
 WHERE
-  p.student_id = sqlc.arg (student_id);
+  p.student_id = sqlc.arg (student_id)
+  AND p.voided_at IS NULL;
 
 -- name: ListLedgerTotals :many
--- Sums each student's charges, leaving out voided ones, and their payments by
--- status
+-- Sums each student's charges, and payments by status. Leaves out anything voided
 WITH
   charge_totals AS (
     SELECT
@@ -392,6 +409,8 @@ WITH
       ) AS refunded_cents
     FROM
       payments.payments
+    WHERE
+      voided_at IS NULL
     GROUP BY
       student_id
   ),

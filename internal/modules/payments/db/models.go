@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type PaymentsChargeSource string
@@ -298,6 +297,7 @@ type PaymentsCharge struct {
 	SourceID    string               `json:"source_id"`
 	CreatedAt   time.Time            `json:"created_at"`
 	VoidedAt    *time.Time           `json:"voided_at"`
+	ChargeDate  time.Time            `json:"charge_date"`
 }
 
 type PaymentsPayment struct {
@@ -312,6 +312,7 @@ type PaymentsPayment struct {
 	CreatedAt         time.Time                 `json:"created_at"`
 	UpdatedAt         time.Time                 `json:"updated_at"`
 	IdempotencyKey    uuid.UUID                 `json:"idempotency_key"`
+	VoidedAt          *time.Time                `json:"voided_at"`
 }
 
 type PaymentsPaymentMethod struct {
@@ -396,7 +397,7 @@ type SchedulesLessonOccurrence struct {
 	LessonFormat   SchedulesLessonFormat `json:"lesson_format"`
 	CreatedAt      time.Time             `json:"created_at"`
 	UpdatedAt      time.Time             `json:"updated_at"`
-	OccurrenceDate pgtype.Date           `json:"occurrence_date"`
+	OccurrenceDate *time.Time            `json:"occurrence_date"`
 }
 
 type SchedulesLessonOnlineLink struct {
