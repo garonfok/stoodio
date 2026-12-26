@@ -1,11 +1,13 @@
 package payments
 
 import (
+	"api/internal/platform/optional"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/shopspring/decimal"
 )
+
+// All money is in whole cents: 7050 is $70.50
 
 type TransactionMethod string
 
@@ -17,90 +19,139 @@ const (
 	TMVenmo  TransactionMethod = "venmo"
 )
 
-type CreateBillingProfileRequest struct {
-	StudentId                  uuid.UUID         `json:"student_id"`
-	DefaultRate                decimal.Decimal   `json:"default_rate"`
-	PreferredTransactionMethod TransactionMethod `json:"preferred_transaction_method"`
+type PaymentStatus string
+
+const (
+	PSPending  PaymentStatus = "pending"
+	PSCleared  PaymentStatus = "cleared"
+	PSBounced  PaymentStatus = "bounced"
+	PSRefunded PaymentStatus = "refunded"
+)
+
+type ChargeSource string
+
+const (
+	CSLesson           ChargeSource = "lesson_occurrence"
+	CSLateFee          ChargeSource = "late_fee"
+	CSMonthlyRetainer  ChargeSource = "monthly_retainer"
+	CSManualAdjustment ChargeSource = "manual_adjustment"
+)
+
+type BillingProfile struct {
+	ID                       uuid.UUID
+	StudentID                uuid.UUID
+	DefaultRateCents         int64 // per lesson
+	PreferredPaymentMethodID *uuid.UUID
+	CreatedAt                time.Time
+	UpdatedAt                time.Time
 }
 
-type CreateBillingProfileResponse struct {
-	StudentId                  uuid.UUID         `json:"student_id"`
-	DefaultRate                decimal.Decimal   `json:"default_rate"`
-	PreferredTransactionMethod TransactionMethod `json:"preferred_transaction_method"`
-	AccountBalance             decimal.Decimal   `json:"account_balance"`
-	UpdatedAt                  time.Time         `json:"updated_at"`
+// PaymentMethod is a way a student pays. Only the details for its own Method
+// are set, and cash and check have none
+type PaymentMethod struct {
+	ID               uuid.UUID
+	BillingProfileID uuid.UUID
+	Method           TransactionMethod
+	IsPreferred      bool
+	Zelle            *ZelleDetails
+	PaypalHandle     *string
+	VenmoUsername    *string
+	CreatedAt        time.Time
+}
+
+// ZelleDetails has exactly one of PhoneNumber, Email and Tag
+type ZelleDetails struct {
+	RecipientName string
+	PhoneNumber   *string
+	Email         *string
+	Tag           *string
+}
+
+// Payment is money received from a student
+type Payment struct {
+	ID                uuid.UUID
+	IdempotencyKey    uuid.UUID
+	StudentID         uuid.UUID
+	AmountCents       int64
+	Method            TransactionMethod
+	Status            PaymentStatus
+	ExternalReference *string
+	ReceivedAt        time.Time
+	SettledAt         *time.Time
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
+// Charge is money a student owes. It counts toward the balance until it's voided
+type Charge struct {
+	ID          uuid.UUID
+	StudentID   uuid.UUID
+	AmountCents int64
+	Description string
+	SourceType  ChargeSource
+	SourceID    string
+	CreatedAt   time.Time
+	VoidedAt    *time.Time
+}
+
+// LedgerTotals adds up a student's charges, without voided ones, and their
+// payments by status
+type LedgerTotals struct {
+	ChargedCents  int64
+	PendingCents  int64
+	ClearedCents  int64
+	BouncedCents  int64
+	RefundedCents int64
+}
+
+type StudentLedgerTotals struct {
+	StudentID        uuid.UUID
+	BillingProfileID *uuid.UUID // nil if the student has no billing profile
+	Totals           LedgerTotals
 }
 
 type CreateBillingProfileInput struct {
-	StudentId                  uuid.UUID
-	DefaultRate                decimal.Decimal
-	PreferredTransactionMethod TransactionMethod
+	StudentID        uuid.UUID
+	DefaultRateCents int64
 }
 
-type BillingProfile struct {
-	StudentId                  uuid.UUID
-	DefaultRate                decimal.Decimal
-	PreferredTransactionMethod TransactionMethod
-	AccountBalance             decimal.Decimal
-	UpdatedAt                  time.Time
+type UpdateBillingProfileInput struct {
+	ID                       uuid.UUID
+	DefaultRateCents         optional.Optional[int64]
+	PreferredPaymentMethodID optional.Optional[uuid.UUID] // null clears it
 }
 
-type CreatePaymentLogRequest struct {
-	StudentID          uuid.UUID         `json:"student_id"`
-	LessonOccurrenceID int32             `json:"lesson_ocurrence_id"`
-	Amount             decimal.Decimal   `json:"amount"`
-	TransactionMethod  TransactionMethod `json:"transaction_method"`
-	IsPaid             bool              `json:"is_paid"`
+type CreatePaymentInput struct {
+	IdempotencyKey    uuid.UUID
+	StudentID         uuid.UUID
+	AmountCents       int64
+	Method            TransactionMethod
+	Status            *PaymentStatus // nil means pending
+	ExternalReference *string
+	ReceivedAt        *time.Time // nil means now
+	SettledAt         *time.Time
 }
 
-type CreatePaymentLogResponse struct {
-	ID                 int32             `json:"id"`
-	StudentID          uuid.UUID         `json:"student_id"`
-	LessonOccurrenceID int32             `json:"lesson_ocurrence_id"`
-	Amount             decimal.Decimal   `json:"amount"`
-	TransactionMethod  TransactionMethod `json:"transaction_method"`
-	IsPaid             bool              `json:"is_paid"`
-	CreatedAt          time.Time         `json:"created_at"`
+type UpdatePaymentInput struct {
+	ID                uuid.UUID
+	AmountCents       optional.Optional[int64]
+	Method            optional.Optional[TransactionMethod]
+	ExternalReference optional.Optional[string] // null clears it
+	ReceivedAt        optional.Optional[time.Time]
 }
 
-type CreatePaymentLogInput struct {
-	StudentID          uuid.UUID
-	LessonOccurrenceID int32
-	Amount             decimal.Decimal
-	TransactionMethod  TransactionMethod
-	IsPaid             bool
+// SetPaymentStatusInput only applies if the payment's status is still From
+type SetPaymentStatusInput struct {
+	ID        uuid.UUID
+	From      PaymentStatus
+	To        PaymentStatus
+	SettledAt *time.Time
 }
 
-type PaymentLog struct {
-	ID                 int32
-	StudentID          uuid.UUID
-	LessonOccurrenceID int32
-	Amount             decimal.Decimal
-	TransactionMethod  TransactionMethod
-	IsPaid             bool
-	CreatedAt          time.Time
+type CreateChargeInput struct {
+	StudentID   uuid.UUID
+	AmountCents int64
+	Description string
+	SourceType  ChargeSource
+	SourceID    string
 }
-
-type PatchBillingProfileRequest struct {
-	DefaultRate                *decimal.Decimal   `json:"default_rate"`
-	PreferredTransactionMethod *TransactionMethod `json:"preferred_transaction_method"`
-	PaymentDetails             *[]byte            `json:"payment_details"`
-	AccountBalance             *decimal.Decimal   `json:"account_balance"`
-	StudentID                  *uuid.UUID         `json:"student_id"`
-}
-
-type PatchBillingProfileResponse struct {
-	DefaultRate                decimal.Decimal   `json:"default_rate"`
-	PreferredTransactionMethod TransactionMethod `json:"preferred_transaction_method"`
-	PaymentDetails             []byte            `json:"payment_details"`
-	AccountBalance             decimal.Decimal   `json:"account_balance"`
-	StudentID                  uuid.UUID         `json:"student_id"`
-}
-
-type PatchBillingProfileInput struct{}
-
-type PatchPaymentLogRequest struct{}
-
-type PatchPaymentLogResponse struct{}
-
-type PatchPaymentLogInput struct{}

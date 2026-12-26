@@ -1,0 +1,15 @@
+package payments
+
+import "errors"
+
+var (
+	ErrBillingProfileNotFound = errors.New("billing profile not found")
+	ErrBillingProfileExists   = errors.New("student already has a billing profile")
+	ErrPaymentMethodNotFound  = errors.New("payment method not found")
+	ErrPaymentMethodExists    = errors.New("payment method already exists")
+	ErrPaymentNotFound        = errors.New("payment not found")
+	ErrPaymentStatusConflict  = errors.New("payment status has changed")
+	ErrChargeNotFound         = errors.New("charge not found")
+	ErrChargeExists           = errors.New("already charged")
+	ErrChargeNotActive        = errors.New("charge doesn't exist or is already voided")
+)
