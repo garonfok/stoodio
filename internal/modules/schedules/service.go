@@ -32,16 +32,13 @@ type Service interface {
 	ListLessonsByStudent(ctx context.Context, studentId uuid.UUID) ([]Lesson, error)
 
 	// Changing lessons
-	RescheduleLesson(ctx context.Context, id int64, newDate time.Time) (Lesson, error)
+	UpdateLesson(ctx context.Context, input UpdateLessonInput) (Lesson, error)
 	CompleteLesson(ctx context.Context, id int64) (Lesson, error)
 	CancelLesson(ctx context.Context, id int64, cancelledBy CancelledBy) (Lesson, error)
 	NoShowLesson(ctx context.Context, id int64) (Lesson, error)
 	ReopenLesson(ctx context.Context, id int64) (Lesson, error)
-	ChangeLessonFormat(ctx context.Context, id int64, format LessonFormat) (Lesson, error)
-	ChangeLessonDuration(ctx context.Context, id int64, durationMins int32) (Lesson, error)
 	SetLessonOnlineLink(ctx context.Context, lessonId int64, link string) error
 	SetLessonAddress(ctx context.Context, lessonId int64, address Address) error
-	UpdateLessonNotes(ctx context.Context, id int64, notes *string) (Lesson, error)
 	CancelFutureLessons(ctx context.Context, studentId uuid.UUID, from time.Time, cancelledBy CancelledBy) (int, error)
 }
 
@@ -435,10 +432,16 @@ func (s *service) ListLessonsByStudent(ctx context.Context, studentId uuid.UUID)
 	return s.repo.ListLessonsByStudent(ctx, studentId)
 }
 
-func (s *service) RescheduleLesson(ctx context.Context, id int64, newDate time.Time) (Lesson, error) {
-	return s.changeLesson(ctx, id, mustBeScheduled, UpdateLessonInput{
-		ScheduledDate: optional.Of(newDate),
-	})
+// UpdateLesson can change a lesson's notes and duration at any time, so you can
+// record that one ran long. That doesn't change the charge, because rates are per
+// lesson. Its date and format can only change while it's scheduled, and changing
+// the format keeps its link and address, in case it's switched back
+func (s *service) UpdateLesson(ctx context.Context, input UpdateLessonInput) (Lesson, error) {
+	check := anyStatus
+	if input.ScheduledDate.IsSet || input.Format.IsSet {
+		check = mustBeScheduled
+	}
+	return s.changeLesson(ctx, input.ID, check, input)
 }
 
 // CompleteLesson also charges the student for the lesson. Cancelled and no-show
@@ -477,34 +480,12 @@ func (s *service) ReopenLesson(ctx context.Context, id int64) (Lesson, error) {
 	})
 }
 
-// ChangeLessonFormat keeps the lesson's link and address, in case it's switched back
-func (s *service) ChangeLessonFormat(ctx context.Context, id int64, format LessonFormat) (Lesson, error) {
-	return s.changeLesson(ctx, id, mustBeScheduled, UpdateLessonInput{
-		Format: optional.Of(format),
-	})
-}
-
-// ChangeLessonDuration works whatever the lesson's status, so you can record
-// that one ran long. It doesn't change the charge, because rates are per lesson
-func (s *service) ChangeLessonDuration(ctx context.Context, id int64, durationMins int32) (Lesson, error) {
-	return s.changeLesson(ctx, id, anyStatus, UpdateLessonInput{
-		DurationMins: optional.Of(durationMins),
-	})
-}
-
 func (s *service) SetLessonOnlineLink(ctx context.Context, lessonId int64, link string) error {
 	return s.repo.SetLessonOnlineLink(ctx, lessonId, link)
 }
 
 func (s *service) SetLessonAddress(ctx context.Context, lessonId int64, address Address) error {
 	return s.repo.SetLessonAddress(ctx, lessonId, address)
-}
-
-// UpdateLessonNotes works whatever the lesson's status. Nil clears the notes
-func (s *service) UpdateLessonNotes(ctx context.Context, id int64, notes *string) (Lesson, error) {
-	return s.changeLesson(ctx, id, anyStatus, UpdateLessonInput{
-		Notes: optional.Optional[string]{Value: notes, IsSet: true},
-	})
 }
 
 // CancelFutureLessons cancels a student's scheduled lessons from a given time

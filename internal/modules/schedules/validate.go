@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 )
 
+var errNoFields = errors.New("request must set at least one field")
+
 var statePattern = regexp.MustCompile(`^[A-Z]{2}$`)
 
 // cmp.Or returns the first error, or nil if there are none
@@ -31,7 +33,7 @@ func (r CreateScheduleRequest) Validate() error {
 
 func (r PatchScheduleRequest) Validate() error {
 	if r == (PatchScheduleRequest{}) {
-		return errors.New("request must set at least one field")
+		return errNoFields
 	}
 	return cmp.Or(
 		r.DayOfWeek.Check(checkDayOfWeek),
@@ -55,6 +57,18 @@ func (r CreateLessonRequest) Validate() error {
 	)
 }
 
+func (r PatchLessonRequest) Validate() error {
+	if r == (PatchLessonRequest{}) {
+		return errNoFields
+	}
+	return cmp.Or(
+		r.ScheduledDate.Check(checkScheduledDate),
+		r.DurationMins.Check(checkDuration),
+		r.Format.Check(checkLessonFormat),
+		checkIfSent(r.Notes.Value, checkNotes),
+	)
+}
+
 func (r CreateLessonsForMonthRequest) Validate() error {
 	if r.Year < 2000 || r.Year > 2100 {
 		return errors.New("year must be between 2000 and 2100")
@@ -65,34 +79,12 @@ func (r CreateLessonsForMonthRequest) Validate() error {
 	return nil
 }
 
-func (r RescheduleLessonRequest) Validate() error {
-	return checkScheduledDate(r.ScheduledDate)
-}
-
 func (r CancelLessonRequest) Validate() error {
 	return checkCancelledBy(r.CancelledBy)
 }
 
 func (r CancelFutureLessonsRequest) Validate() error {
 	return checkCancelledBy(r.CancelledBy)
-}
-
-func (r ChangeLessonFormatRequest) Validate() error {
-	return checkLessonFormat(r.Format)
-}
-
-func (r ChangeLessonDurationRequest) Validate() error {
-	return checkDuration(r.DurationMins)
-}
-
-func (r UpdateLessonNotesRequest) Validate() error {
-	if !r.Notes.IsSet {
-		return errors.New("notes is required; send null to clear it")
-	}
-	if r.Notes.Value != nil && strings.TrimSpace(*r.Notes.Value) == "" {
-		return errors.New("notes must not be blank; send null to clear it")
-	}
-	return nil
 }
 
 func (r SetOnlineLinkRequest) Validate() error {
@@ -151,6 +143,13 @@ func checkScheduledDate(date time.Time) error {
 func checkDuration(mins int32) error {
 	if mins <= 0 {
 		return errors.New("duration_mins must be greater than 0")
+	}
+	return nil
+}
+
+func checkNotes(notes string) error {
+	if strings.TrimSpace(notes) == "" {
+		return errors.New("notes must not be blank; send null to clear it")
 	}
 	return nil
 }

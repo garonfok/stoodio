@@ -142,7 +142,7 @@ type UpdateLessonInput struct {
 	ID            int64
 	ScheduledDate optional.Optional[time.Time]
 	DurationMins  optional.Optional[int32]
-	Status        optional.Optional[LessonStatus]
+	Status        optional.Optional[LessonStatus] // only set by CompleteLesson, CancelLesson and so on
 	Notes         optional.Optional[string]
 	Format        optional.Optional[LessonFormat]
 }
@@ -208,6 +208,13 @@ type CreateLessonRequest struct {
 	Address       *AddressBody  `json:"address"`
 }
 
+type PatchLessonRequest struct {
+	ScheduledDate optional.Optional[time.Time]    `json:"scheduled_date"`
+	DurationMins  optional.Optional[int32]        `json:"duration_mins"`
+	Format        optional.Optional[LessonFormat] `json:"lesson_format"`
+	Notes         optional.Optional[string]       `json:"notes"` // null clears them
+}
+
 type LessonResponse struct {
 	ID            int64        `json:"id"`
 	ScheduleID    *int64       `json:"schedule_id"`
@@ -237,10 +244,6 @@ type CreateLessonsForMonthResponse struct {
 	Incomplete bool             `json:"incomplete"`
 }
 
-type RescheduleLessonRequest struct {
-	ScheduledDate time.Time `json:"scheduled_date"`
-}
-
 type CancelLessonRequest struct {
 	CancelledBy CancelledBy `json:"cancelled_by"`
 }
@@ -252,18 +255,4 @@ type CancelFutureLessonsRequest struct {
 
 type CancelFutureLessonsResponse struct {
 	Cancelled int `json:"cancelled"`
-}
-
-type ChangeLessonFormatRequest struct {
-	Format LessonFormat `json:"lesson_format"`
-}
-
-type ChangeLessonDurationRequest struct {
-	DurationMins int32 `json:"duration_mins"`
-}
-
-// UpdateLessonNotesRequest uses Optional so that leaving notes out is an error
-// and only null clears them
-type UpdateLessonNotesRequest struct {
-	Notes optional.Optional[string] `json:"notes"`
 }

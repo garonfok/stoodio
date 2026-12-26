@@ -25,7 +25,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /students/{id}", h.handleDeleteStudent)
 
 	mux.HandleFunc("POST /students/{id}/parents", h.handleCreateParent)
-	mux.HandleFunc("PATCH /students/{studentId}/parents/{parentId}", h.handlePatchParent)
+	mux.HandleFunc("PATCH /parents/{parentId}", h.handlePatchParent)
 	mux.HandleFunc("DELETE /students/{studentId}/parents/{parentId}", h.handleDeleteParent)
 }
 

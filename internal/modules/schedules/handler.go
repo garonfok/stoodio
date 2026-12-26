@@ -52,12 +52,9 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /lessons", h.handleListLessons)
 	mux.HandleFunc("GET /lessons/upcoming", h.handleGetUpcomingLesson)
 	mux.HandleFunc("GET /lessons/{id}", h.handleGetLesson)
+	mux.HandleFunc("PATCH /lessons/{id}", h.handlePatchLesson)
 	mux.HandleFunc("PUT /lessons/{id}/link", h.handleSetLessonLink)
 	mux.HandleFunc("PUT /lessons/{id}/address", h.handleSetLessonAddress)
-	mux.HandleFunc("PUT /lessons/{id}/notes", h.handleUpdateLessonNotes)
-	mux.HandleFunc("PUT /lessons/{id}/format", h.handleChangeLessonFormat)
-	mux.HandleFunc("PUT /lessons/{id}/duration", h.handleChangeLessonDuration)
-	mux.HandleFunc("POST /lessons/{id}/reschedule", h.handleRescheduleLesson)
 	mux.HandleFunc("POST /lessons/{id}/complete", h.handleCompleteLesson)
 	mux.HandleFunc("POST /lessons/{id}/cancel", h.handleCancelLesson)
 	mux.HandleFunc("POST /lessons/{id}/no-show", h.handleNoShowLesson)
@@ -266,6 +263,30 @@ func (h *Handler) handleGetLesson(w http.ResponseWriter, r *http.Request) {
 	h.respondWithLesson(w, r, h.service.GetLesson, "Failed to get lesson")
 }
 
+func (h *Handler) handlePatchLesson(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.ReadID(w, r, "id", "lesson")
+	if !ok {
+		return
+	}
+	body, ok := httpx.ReadBody[PatchLessonRequest](w, r)
+	if !ok {
+		return
+	}
+
+	lesson, err := h.service.UpdateLesson(r.Context(), UpdateLessonInput{
+		ID:            id,
+		ScheduledDate: body.ScheduledDate,
+		DurationMins:  body.DurationMins,
+		Format:        body.Format,
+		Notes:         body.Notes,
+	})
+	if err != nil {
+		h.writeError(w, r, err, "Failed to update lesson")
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
+}
+
 func (h *Handler) handleCompleteLesson(w http.ResponseWriter, r *http.Request) {
 	h.respondWithLesson(w, r, h.service.CompleteLesson, "Failed to complete lesson")
 }
@@ -291,78 +312,6 @@ func (h *Handler) handleCancelLesson(w http.ResponseWriter, r *http.Request) {
 	lesson, err := h.service.CancelLesson(r.Context(), id, body.CancelledBy)
 	if err != nil {
 		h.writeError(w, r, err, "Failed to cancel lesson")
-		return
-	}
-	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
-}
-
-func (h *Handler) handleRescheduleLesson(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.ReadID(w, r, "id", "lesson")
-	if !ok {
-		return
-	}
-	body, ok := httpx.ReadBody[RescheduleLessonRequest](w, r)
-	if !ok {
-		return
-	}
-
-	lesson, err := h.service.RescheduleLesson(r.Context(), id, body.ScheduledDate)
-	if err != nil {
-		h.writeError(w, r, err, "Failed to reschedule lesson")
-		return
-	}
-	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
-}
-
-func (h *Handler) handleChangeLessonFormat(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.ReadID(w, r, "id", "lesson")
-	if !ok {
-		return
-	}
-	body, ok := httpx.ReadBody[ChangeLessonFormatRequest](w, r)
-	if !ok {
-		return
-	}
-
-	lesson, err := h.service.ChangeLessonFormat(r.Context(), id, body.Format)
-	if err != nil {
-		h.writeError(w, r, err, "Failed to change lesson format")
-		return
-	}
-	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
-}
-
-func (h *Handler) handleChangeLessonDuration(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.ReadID(w, r, "id", "lesson")
-	if !ok {
-		return
-	}
-	body, ok := httpx.ReadBody[ChangeLessonDurationRequest](w, r)
-	if !ok {
-		return
-	}
-
-	lesson, err := h.service.ChangeLessonDuration(r.Context(), id, body.DurationMins)
-	if err != nil {
-		h.writeError(w, r, err, "Failed to change lesson duration")
-		return
-	}
-	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
-}
-
-func (h *Handler) handleUpdateLessonNotes(w http.ResponseWriter, r *http.Request) {
-	id, ok := httpx.ReadID(w, r, "id", "lesson")
-	if !ok {
-		return
-	}
-	body, ok := httpx.ReadBody[UpdateLessonNotesRequest](w, r)
-	if !ok {
-		return
-	}
-
-	lesson, err := h.service.UpdateLessonNotes(r.Context(), id, body.Notes.Value)
-	if err != nil {
-		h.writeError(w, r, err, "Failed to update lesson notes")
 		return
 	}
 	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
