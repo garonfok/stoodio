@@ -69,6 +69,7 @@ type Lesson struct {
 	ScheduleID    *int64
 	StudentID     uuid.UUID
 	ScheduledDate time.Time
+	Timezone      string // IANA name; says which day ScheduledDate falls on
 	Status        LessonStatus
 	Notes         *string
 	Format        LessonFormat
@@ -102,6 +103,7 @@ type CreateLessonInput struct {
 	ScheduleID    *int64
 	StudentID     uuid.UUID
 	ScheduledDate time.Time
+	Timezone      string
 	Status        *LessonStatus
 	Notes         *string
 	Format        LessonFormat
@@ -117,6 +119,7 @@ type GeneratedLesson struct {
 	Status         LessonStatus
 	Format         LessonFormat
 	ScheduledDate  time.Time
+	Timezone       string
 	OccurrenceDate time.Time
 }
 
@@ -126,6 +129,7 @@ type CreateGeneratedLessonInput struct {
 	ScheduleID     int64
 	StudentID      uuid.UUID
 	ScheduledDate  time.Time
+	Timezone       string
 	OccurrenceDate time.Time
 	Format         LessonFormat
 }
@@ -211,6 +215,7 @@ type CreateLessonRequest struct {
 	ScheduleID    *int64        `json:"schedule_id"`
 	StudentID     uuid.UUID     `json:"student_id"`
 	ScheduledDate time.Time     `json:"scheduled_date"`
+	Timezone      string        `json:"timezone"`
 	Status        *LessonStatus `json:"status"`
 	Notes         *string       `json:"notes"`
 	Format        LessonFormat  `json:"lesson_format"`
@@ -231,6 +236,7 @@ type LessonResponse struct {
 	ScheduleID    *int64       `json:"schedule_id"`
 	StudentID     uuid.UUID    `json:"student_id"`
 	ScheduledDate time.Time    `json:"scheduled_date"`
+	Timezone      string       `json:"timezone"`
 	Status        LessonStatus `json:"status"`
 	Notes         *string      `json:"notes"`
 	Format        LessonFormat `json:"lesson_format"`

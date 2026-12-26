@@ -158,7 +158,7 @@ type CreateChargeInput struct {
 	Description string
 	SourceType  ChargeSource
 	SourceID    string
-	ChargeDate  time.Time // for a lesson, its date in the schedule's timezone
+	ChargeDate  time.Time // for a lesson, its date in the lesson's timezone
 }
 
 // AccountBalance is what a student owes. It's negative if they've paid ahead
@@ -212,12 +212,6 @@ type ReplaceChargeInput struct {
 	ID          uuid.UUID
 	AmountCents int64
 	Description string
-}
-
-type ChargeLessonInput struct {
-	LessonID   int64
-	StudentID  uuid.UUID
-	LessonDate time.Time // in the schedule's timezone
 }
 
 // ---------------------------------------------------------------------------

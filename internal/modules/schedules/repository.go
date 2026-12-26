@@ -289,6 +289,7 @@ func (r *repository) CreateLesson(ctx context.Context, input CreateLessonInput) 
 		ScheduleID:    input.ScheduleID,
 		StudentID:     input.StudentID,
 		ScheduledDate: input.ScheduledDate,
+		Timezone:      input.Timezone,
 		Status:        status,
 		Notes:         input.Notes,
 		LessonFormat:  format,
@@ -313,6 +314,7 @@ func (r *repository) CreateGeneratedLesson(ctx context.Context, input CreateGene
 		ScheduleID:     input.ScheduleID,
 		StudentID:      input.StudentID,
 		ScheduledDate:  input.ScheduledDate,
+		Timezone:       input.Timezone,
 		OccurrenceDate: input.OccurrenceDate,
 		LessonFormat:   format,
 	}
@@ -533,6 +535,7 @@ func (r *repository) ListGeneratedLessons(ctx context.Context, scheduleId int64,
 			Status:         LessonStatus(record.Status),
 			Format:         LessonFormat(record.LessonFormat),
 			ScheduledDate:  record.ScheduledDate,
+			Timezone:       record.Timezone,
 			OccurrenceDate: *record.OccurrenceDate, // never nil: the query compares it to a date
 		})
 	}
@@ -549,6 +552,7 @@ func (r *repository) UpdateGeneratedLesson(ctx context.Context, lesson Generated
 		ID:             lesson.ID,
 		OccurrenceDate: lesson.OccurrenceDate,
 		ScheduledDate:  lesson.ScheduledDate,
+		Timezone:       lesson.Timezone,
 		LessonFormat:   format,
 	})
 	if err != nil {
@@ -684,6 +688,7 @@ func toLesson(record schedules.SchedulesLessonOccurrence) Lesson {
 		ScheduleID:    record.ScheduleID,
 		StudentID:     record.StudentID,
 		ScheduledDate: record.ScheduledDate,
+		Timezone:      record.Timezone,
 		Status:        LessonStatus(record.Status),
 		Notes:         record.Notes,
 		Format:        LessonFormat(record.LessonFormat),
@@ -698,6 +703,7 @@ func toLessonDetail(record schedules.SchedulesLessonDetail) Lesson {
 		ScheduleID:    record.ScheduleID,
 		StudentID:     record.StudentID,
 		ScheduledDate: record.ScheduledDate,
+		Timezone:      record.Timezone,
 		Status:        LessonStatus(record.Status),
 		Notes:         record.Notes,
 		Format:        LessonFormat(record.LessonFormat),

@@ -59,8 +59,8 @@ func run() error {
 	mux := http.NewServeMux()
 
 	studentService := mountStudentModule(mux, pool)
-	mountPaymentModule(mux, pool, studentService)
-	mountScheduleModule(mux, pool, studentService)
+	paymentService := mountPaymentModule(mux, pool, studentService)
+	mountScheduleModule(mux, pool, studentService, paymentService)
 
 	return serve(mux, ":8080")
 }
@@ -75,19 +75,20 @@ func mountStudentModule(mux *http.ServeMux, pool *pgxpool.Pool) students.Service
 	return service
 }
 
-func mountPaymentModule(mux *http.ServeMux, pool *pgxpool.Pool, studentService students.Service) {
+func mountPaymentModule(mux *http.ServeMux, pool *pgxpool.Pool, studentService students.Service) payments.Service {
 	uowManager := database.NewUoWManager(pool)
 	repository := payments.NewRepository(pool)
 	service := payments.NewService(repository, uowManager, studentService)
 	handler := payments.NewHandler(service)
 
 	handler.RegisterRoutes(mux)
+	return service
 }
 
-func mountScheduleModule(mux *http.ServeMux, pool *pgxpool.Pool, studentService students.Service) {
+func mountScheduleModule(mux *http.ServeMux, pool *pgxpool.Pool, studentService students.Service, paymentService payments.Service) {
 	uowManager := database.NewUoWManager(pool)
 	repository := schedules.NewRepository(pool)
-	service := schedules.NewService(repository, uowManager, studentService)
+	service := schedules.NewService(repository, uowManager, studentService, paymentService)
 	handler := schedules.NewHandler(service)
 
 	handler.RegisterRoutes(mux)
@@ -111,8 +112,12 @@ func serve(handler http.Handler, addr string) error {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
-	<-quit
-	log.Println("Shutdown signal received, gracefully shutting down server...")
+	select {
+	case err := <-serverErrors:
+		return fmt.Errorf("server stopped: %w", err)
+	case <-quit:
+		log.Println("Shutdown signal received, gracefully shutting down server...")
+	}
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer shutdownCancel()

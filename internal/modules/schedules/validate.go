@@ -80,6 +80,9 @@ func (r CreateLessonRequest) Validate() error {
 	if r.ScheduledDate.IsZero() {
 		return errors.New("scheduled_date is required")
 	}
+	if err := checkTimezone(r.Timezone); err != nil {
+		return err
+	}
 	if r.Status != nil {
 		if _, err := toDBLessonStatus(*r.Status); err != nil {
 			return err

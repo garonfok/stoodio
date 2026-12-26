@@ -44,7 +44,8 @@ type Service interface {
 	ListAccountBalances(ctx context.Context) ([]AccountBalance, error)
 
 	// Used by other modules
-	ChargeLesson(ctx context.Context, input ChargeLessonInput) (Charge, error)
+	HasBillingProfile(ctx context.Context, studentId uuid.UUID) (bool, error)
+	ChargeLesson(ctx context.Context, lessonId int64, studentId uuid.UUID, lessonDate time.Time) error
 	VoidLessonCharge(ctx context.Context, lessonId int64) error
 }
 
@@ -378,30 +379,37 @@ func (s *service) ListAccountBalances(ctx context.Context) ([]AccountBalance, er
 // Used by other modules
 // ---------------------------------------------------------------------------
 
-// ChargeLesson charges a student's rate for a lesson. If the lesson already has
-// an active charge, it returns that one. Call it in the unit of work that
-// completes the lesson, so both are saved or neither is
-func (s *service) ChargeLesson(ctx context.Context, input ChargeLessonInput) (Charge, error) {
-	sourceId := lessonSourceID(input.LessonID)
+func (s *service) HasBillingProfile(ctx context.Context, studentId uuid.UUID) (bool, error) {
+	_, err := s.repo.GetBillingProfileByStudent(ctx, studentId)
+	if errors.Is(err, ErrBillingProfileNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
 
+// ChargeLesson charges a student's rate for a lesson, unless the lesson already
+// has an active charge. Call it in the unit of work that completes the lesson,
+// so both are saved or neither is. lessonDate is in the lesson's timezone
+func (s *service) ChargeLesson(ctx context.Context, lessonId int64, studentId uuid.UUID, lessonDate time.Time) error {
 	// Look first, because a duplicate would end the caller's transaction
-	charge, err := s.repo.GetActiveChargeBySource(ctx, CSLesson, sourceId)
+	_, err := s.repo.GetActiveChargeBySource(ctx, CSLesson, lessonSourceID(lessonId))
 	if !errors.Is(err, ErrChargeNotFound) {
-		return charge, err
+		return err
 	}
 
-	profile, err := s.repo.GetBillingProfileByStudent(ctx, input.StudentID)
+	profile, err := s.repo.GetBillingProfileByStudent(ctx, studentId)
 	if err != nil {
-		return Charge{}, err
+		return err
 	}
-	return s.repo.CreateCharge(ctx, CreateChargeInput{
-		StudentID:   input.StudentID,
+	_, err = s.repo.CreateCharge(ctx, CreateChargeInput{
+		StudentID:   studentId,
 		AmountCents: profile.DefaultRateCents,
-		Description: "Lesson on " + input.LessonDate.Format("January 2, 2006"),
+		Description: "Lesson on " + lessonDate.Format("January 2, 2006"),
 		SourceType:  CSLesson,
-		SourceID:    sourceId,
-		ChargeDate:  input.LessonDate,
+		SourceID:    lessonSourceID(lessonId),
+		ChargeDate:  lessonDate,
 	})
+	return err
 }
 
 // VoidLessonCharge does nothing if the lesson has no active charge

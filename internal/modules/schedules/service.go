@@ -50,17 +50,26 @@ type StudentLookup interface {
 	ListActiveStudentIDs(ctx context.Context) ([]uuid.UUID, error)
 }
 
+// LessonBilling is what this module needs from the payments module
+type LessonBilling interface {
+	HasBillingProfile(ctx context.Context, studentId uuid.UUID) (bool, error)
+	ChargeLesson(ctx context.Context, lessonId int64, studentId uuid.UUID, lessonDate time.Time) error
+	VoidLessonCharge(ctx context.Context, lessonId int64) error
+}
+
 type service struct {
 	repo     Repository
 	uow      database.UnitOfWork
 	students StudentLookup
+	billing  LessonBilling
 }
 
-func NewService(repo Repository, uow database.UnitOfWork, students StudentLookup) Service {
+func NewService(repo Repository, uow database.UnitOfWork, students StudentLookup, billing LessonBilling) Service {
 	return &service{
 		repo:     repo,
 		uow:      uow,
 		students: students,
+		billing:  billing,
 	}
 }
 
@@ -185,6 +194,7 @@ func (s *service) moveUpcomingLessons(ctx context.Context, old Schedule, updated
 
 		if lesson.Status == LSScheduled && lesson.ScheduledDate.Equal(oldTime) && oldTime.After(now) && newTime.After(now) {
 			lesson.ScheduledDate = newTime
+			lesson.Timezone = updated.Timezone
 			if updated.Format != old.Format {
 				lesson.Format = updated.Format
 			}
@@ -335,7 +345,14 @@ func (s *service) CreateLesson(ctx context.Context, input CreateLessonInput) (Le
 		if err != nil {
 			return err
 		}
-		return s.addLessonLocation(ctx, &lesson, input.OnlineLink, input.Address)
+		if err := s.addLessonLocation(ctx, &lesson, input.OnlineLink, input.Address); err != nil {
+			return err
+		}
+		// A lesson can be added after it happened, already completed
+		if lesson.Status == LSCompleted {
+			return s.chargeLesson(ctx, lesson)
+		}
+		return nil
 	})
 	if err != nil {
 		return Lesson{}, err
@@ -426,6 +443,7 @@ func (s *service) createFromSchedule(ctx context.Context, schedule Schedule, sta
 		ScheduleID:     schedule.ID,
 		StudentID:      schedule.StudentID,
 		ScheduledDate:  startsAt,
+		Timezone:       schedule.Timezone,
 		OccurrenceDate: startsAt,
 		Format:         schedule.Format,
 	})
@@ -470,8 +488,22 @@ func (s *service) RescheduleLesson(ctx context.Context, id int64, newDate time.T
 	})
 }
 
+// CompleteLesson also charges the student for the lesson. Cancelled and no-show
+// lessons aren't charged
 func (s *service) CompleteLesson(ctx context.Context, id int64) (Lesson, error) {
-	return s.changeLesson(ctx, id, mustBeScheduled, withStatus(LSCompleted))
+	var lesson Lesson
+	err := s.uow.Do(ctx, func(ctx context.Context) error {
+		var err error
+		lesson, err = s.changeLesson(ctx, id, mustBeScheduled, withStatus(LSCompleted))
+		if err != nil {
+			return err
+		}
+		return s.chargeLesson(ctx, lesson)
+	})
+	if err != nil {
+		return Lesson{}, err
+	}
+	return lesson, nil
 }
 
 func (s *service) CancelLesson(ctx context.Context, id int64, cancelledBy CancelledBy) (Lesson, error) {
@@ -486,9 +518,22 @@ func (s *service) NoShowLesson(ctx context.Context, id int64) (Lesson, error) {
 	return s.changeLesson(ctx, id, mustBeScheduled, withStatus(LSNoShow))
 }
 
-// ReopenLesson undoes a completed, cancelled or no-show lesson
+// ReopenLesson undoes a completed, cancelled or no-show lesson, and voids its
+// charge if it has one
 func (s *service) ReopenLesson(ctx context.Context, id int64) (Lesson, error) {
-	return s.changeLesson(ctx, id, mustNotBeScheduled, withStatus(LSScheduled))
+	var lesson Lesson
+	err := s.uow.Do(ctx, func(ctx context.Context) error {
+		var err error
+		lesson, err = s.changeLesson(ctx, id, mustNotBeScheduled, withStatus(LSScheduled))
+		if err != nil {
+			return err
+		}
+		return s.billing.VoidLessonCharge(ctx, id)
+	})
+	if err != nil {
+		return Lesson{}, err
+	}
+	return lesson, nil
 }
 
 // ChangeLessonFormat keeps the lesson's link and address, in case it's switched back
@@ -547,6 +592,23 @@ func (s *service) checkStudentExists(ctx context.Context, id uuid.UUID) error {
 		return ErrStudentNotFound
 	}
 	return nil
+}
+
+// chargeLesson charges the lesson on the day it happened in its own timezone
+func (s *service) chargeLesson(ctx context.Context, lesson Lesson) error {
+	location, err := time.LoadLocation(lesson.Timezone)
+	if err != nil {
+		return fmt.Errorf("lesson %d has an invalid timezone: %w", lesson.ID, err)
+	}
+
+	hasProfile, err := s.billing.HasBillingProfile(ctx, lesson.StudentID)
+	if err != nil {
+		return err
+	}
+	if !hasProfile {
+		return ErrNoBillingProfile
+	}
+	return s.billing.ChargeLesson(ctx, lesson.ID, lesson.StudentID, lesson.ScheduledDate.In(location))
 }
 
 // addLessonLocation saves a new lesson's link and address, if there are any,

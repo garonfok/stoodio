@@ -62,6 +62,7 @@ INSERT INTO
     schedule_id,
     student_id,
     scheduled_date,
+    timezone,
     status,
     notes,
     lesson_format
@@ -71,6 +72,7 @@ VALUES
     sqlc.narg (schedule_id),
     sqlc.arg (student_id),
     sqlc.arg (scheduled_date),
+    sqlc.arg (timezone),
     COALESCE(
       sqlc.narg (status)::schedules.lesson_status,
       'scheduled'
@@ -89,6 +91,7 @@ INSERT INTO
     schedule_id,
     student_id,
     scheduled_date,
+    timezone,
     occurrence_date,
     lesson_format
   )
@@ -97,6 +100,7 @@ VALUES
     sqlc.arg (schedule_id)::BIGINT,
     sqlc.arg (student_id),
     sqlc.arg (scheduled_date),
+    sqlc.arg (timezone),
     sqlc.arg (occurrence_date)::DATE,
     sqlc.arg (lesson_format)
   ) ON CONFLICT (schedule_id, occurrence_date)
@@ -455,11 +459,12 @@ WHERE
   AND status = sqlc.arg (from_status)::schedules.lesson_status;
 
 -- name: UpdateGeneratedLesson :exec
--- Moves a generated lesson to a new slot, time and format
+-- Moves a generated lesson to a new slot, time, timezone and format
 UPDATE schedules.lesson_occurrences
 SET
   occurrence_date = sqlc.arg (occurrence_date)::DATE,
   scheduled_date = sqlc.arg (scheduled_date),
+  timezone = sqlc.arg (timezone),
   lesson_format = sqlc.arg (lesson_format)
 WHERE
   id = sqlc.arg (id);

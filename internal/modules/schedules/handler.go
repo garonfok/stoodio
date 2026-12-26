@@ -24,7 +24,7 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error, 
 		errors.Is(err, ErrLessonNotFound), errors.Is(err, ErrNoUpcomingLesson):
 		http.Error(w, err.Error(), http.StatusNotFound)
 
-	case errors.Is(err, ErrLessonNotScheduled), errors.Is(err, ErrLessonAlreadyScheduled):
+	case errors.Is(err, ErrLessonNotScheduled), errors.Is(err, ErrLessonAlreadyScheduled), errors.Is(err, ErrNoBillingProfile):
 		http.Error(w, err.Error(), http.StatusConflict)
 
 	case errors.Is(err, ErrScheduleStudentMismatch), errors.Is(err, ErrInvalidDateRange), errors.Is(err, ErrInvalidMonth):
@@ -56,6 +56,7 @@ func toLessonResponse(lesson Lesson) LessonResponse {
 		ScheduleID:    lesson.ScheduleID,
 		StudentID:     lesson.StudentID,
 		ScheduledDate: lesson.ScheduledDate,
+		Timezone:      lesson.Timezone,
 		Status:        lesson.Status,
 		Notes:         lesson.Notes,
 		Format:        lesson.Format,
@@ -235,6 +236,7 @@ func (h *Handler) handleCreateLesson(w http.ResponseWriter, r *http.Request) {
 		ScheduleID:    body.ScheduleID,
 		StudentID:     body.StudentID,
 		ScheduledDate: body.ScheduledDate,
+		Timezone:      body.Timezone,
 		Status:        body.Status,
 		Notes:         body.Notes,
 		Format:        body.Format,
