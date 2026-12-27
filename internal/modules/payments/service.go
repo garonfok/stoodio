@@ -59,13 +59,15 @@ type service struct {
 	repo     Repository
 	uow      database.UnitOfWork
 	students StudentLookup
+	now      func() time.Time
 }
 
-func NewService(repo Repository, uow database.UnitOfWork, students StudentLookup) Service {
+func NewService(repo Repository, uow database.UnitOfWork, students StudentLookup, now func() time.Time) Service {
 	return &service{
 		repo:     repo,
 		uow:      uow,
 		students: students,
+		now:      now,
 	}
 }
 
@@ -186,7 +188,7 @@ func (s *service) RecordPayment(ctx context.Context, input RecordPaymentInput) (
 		return Payment{}, ErrInvalidStatusChange
 	}
 
-	receivedAt := time.Now()
+	receivedAt := s.now()
 	if input.ReceivedAt != nil {
 		receivedAt = *input.ReceivedAt
 	}
@@ -247,7 +249,7 @@ func (s *service) ChangePaymentStatus(ctx context.Context, id uuid.UUID, to Paym
 	// A refund keeps the time the payment originally cleared
 	settledAt := payment.SettledAt
 	if to == PSCleared {
-		now := time.Now()
+		now := s.now()
 		settledAt = &now
 	}
 
@@ -265,7 +267,7 @@ func (s *service) VoidPayment(ctx context.Context, id uuid.UUID) (Payment, error
 	if _, err := s.getActivePayment(ctx, id); err != nil {
 		return Payment{}, err
 	}
-	return s.repo.VoidPayment(ctx, id, time.Now())
+	return s.repo.VoidPayment(ctx, id, s.now())
 }
 
 // ---------------------------------------------------------------------------
@@ -335,7 +337,7 @@ func (s *service) VoidCharge(ctx context.Context, id uuid.UUID) (Charge, error) 
 	if _, err := s.repo.GetCharge(ctx, id); err != nil {
 		return Charge{}, err
 	}
-	return s.repo.VoidCharge(ctx, id, time.Now())
+	return s.repo.VoidCharge(ctx, id, s.now())
 }
 
 // ---------------------------------------------------------------------------
@@ -413,7 +415,7 @@ func (s *service) VoidLessonCharge(ctx context.Context, lessonId int64) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.repo.VoidCharge(ctx, charge.ID, time.Now())
+	_, err = s.repo.VoidCharge(ctx, charge.ID, s.now())
 	return err
 }
 

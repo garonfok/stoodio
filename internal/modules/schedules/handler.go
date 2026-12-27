@@ -403,7 +403,7 @@ func (h *Handler) handleCancelFutureLessons(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	from := time.Now()
+	var from time.Time
 	if body.From != nil {
 		from = *body.From
 	}

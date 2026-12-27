@@ -63,14 +63,16 @@ type service struct {
 	uow      database.UnitOfWork
 	students StudentLookup
 	billing  LessonBilling
+	now      func() time.Time
 }
 
-func NewService(repo Repository, uow database.UnitOfWork, students StudentLookup, billing LessonBilling) Service {
+func NewService(repo Repository, uow database.UnitOfWork, students StudentLookup, billing LessonBilling, now func() time.Time) Service {
 	return &service{
 		repo:     repo,
 		uow:      uow,
 		students: students,
 		billing:  billing,
+		now:      now,
 	}
 }
 
@@ -149,7 +151,7 @@ func (s *service) moveUpcomingLessons(ctx context.Context, old Schedule, updated
 		return err
 	}
 
-	now := time.Now()
+	now := s.now()
 	today := now.In(oldLocation)
 	weekStart := time.Date(today.Year(), today.Month(), today.Day()-int(today.Weekday()), 0, 0, 0, 0, time.UTC)
 	days := int(weekdays[updated.DayOfWeek] - weekdays[old.DayOfWeek])
@@ -258,7 +260,7 @@ func (s *service) lockWithUpcomingLessons(ctx context.Context, scheduleId int64)
 	if err != nil {
 		return Schedule{}, nil, err
 	}
-	lessons, err := s.repo.ListLessonsBySchedule(ctx, scheduleId, time.Now(), LSScheduled)
+	lessons, err := s.repo.ListLessonsBySchedule(ctx, scheduleId, s.now(), LSScheduled)
 	if err != nil {
 		return Schedule{}, nil, err
 	}
@@ -275,7 +277,7 @@ func usesDefault[T any](current *T, scheduleDefault *T) bool {
 // cancelled lessons are kept, but no longer belong to a schedule
 func (s *service) DeleteSchedule(ctx context.Context, id int64) error {
 	return s.uow.Do(ctx, func(ctx context.Context) error {
-		if _, err := s.repo.UpdateLessonStatusBySchedule(ctx, id, time.Now(), LSScheduled, LSCancelledByTeacher); err != nil {
+		if _, err := s.repo.UpdateLessonStatusBySchedule(ctx, id, s.now(), LSScheduled, LSCancelledByTeacher); err != nil {
 			return err
 		}
 		return s.repo.DeleteSchedule(ctx, id)
@@ -357,7 +359,7 @@ func (s *service) CreateLessonsForMonth(ctx context.Context, year int, month tim
 }
 
 func (s *service) createStudentLessons(ctx context.Context, studentId uuid.UUID, year int, month time.Month) ([]Lesson, error) {
-	now := time.Now()
+	now := s.now()
 	return database.InTx(ctx, s.uow, func(ctx context.Context) ([]Lesson, error) {
 		schedules, err := s.repo.ListSchedulesByStudent(ctx, studentId)
 		if err != nil {
@@ -416,11 +418,11 @@ func (s *service) GetLesson(ctx context.Context, id int64) (Lesson, error) {
 }
 
 func (s *service) GetUpcomingLesson(ctx context.Context) (Lesson, error) {
-	return s.repo.GetUpcomingLesson(ctx, time.Now())
+	return s.repo.GetUpcomingLesson(ctx, s.now())
 }
 
 func (s *service) GetUpcomingLessonForStudent(ctx context.Context, studentId uuid.UUID) (Lesson, error) {
-	return s.repo.GetUpcomingLessonByStudent(ctx, studentId, time.Now())
+	return s.repo.GetUpcomingLessonByStudent(ctx, studentId, s.now())
 }
 
 // ListLessonsBetween includes startsAt but not endsAt
@@ -498,7 +500,7 @@ func (s *service) CancelFutureLessons(ctx context.Context, studentId uuid.UUID, 
 	if err != nil {
 		return 0, err
 	}
-	if now := time.Now(); from.Before(now) {
+	if now := s.now(); from.Before(now) {
 		from = now
 	}
 	return s.repo.UpdateLessonStatusByStudent(ctx, studentId, from, LSScheduled, status)
@@ -506,7 +508,7 @@ func (s *service) CancelFutureLessons(ctx context.Context, studentId uuid.UUID, 
 
 // CancelLessonsOnLeave cancels a student's upcoming lessons when they leave
 func (s *service) CancelLessonsOnLeave(ctx context.Context, studentId uuid.UUID) error {
-	_, err := s.CancelFutureLessons(ctx, studentId, time.Now(), CancelledByStudent)
+	_, err := s.CancelFutureLessons(ctx, studentId, s.now(), CancelledByStudent)
 	return err
 }
 

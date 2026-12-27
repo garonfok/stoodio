@@ -58,8 +58,8 @@ func run() error {
 
 	uow := database.NewUoWManager(pool)
 	studentService := students.NewService(students.NewRepository(pool), uow)
-	paymentService := payments.NewService(payments.NewRepository(pool), uow, studentService)
-	scheduleService := schedules.NewService(schedules.NewRepository(pool), uow, studentService, paymentService)
+	paymentService := payments.NewService(payments.NewRepository(pool), uow, studentService, time.Now)
+	scheduleService := schedules.NewService(schedules.NewRepository(pool), uow, studentService, paymentService, time.Now)
 	studentService.OnLeave(scheduleService.CancelLessonsOnLeave)
 
 	mux := http.NewServeMux()
