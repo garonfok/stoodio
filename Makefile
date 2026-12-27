@@ -92,10 +92,6 @@ ui-build: ## Type-check and build the UI
 ui-preview: ## Serve the built UI on port 4173
 	cd ui && bun run preview
 
-.PHONY: ui-type-check
-ui-type-check: ## Type-check the UI
-	cd ui && bun run type-check
-
 .PHONY: ui-test
 ui-test: ## Run the UI unit tests once
 	cd ui && bun run test:unit --run $(ARGS)
@@ -112,10 +108,6 @@ ui-e2e-install: ## Install the browsers for the end-to-end tests
 ui-e2e: ## Run the end-to-end tests: make ui-e2e ARGS=--project=chromium
 	cd ui && bun run test:e2e $(ARGS)
 
-.PHONY: ui-lint
-ui-lint: ## Lint the UI and fix what it can
-	cd ui && bun run lint
-
 .PHONY: ui-format
 ui-format: ## Format the UI code
-	cd ui && bun run format
+	cd ui && bun run fmt
