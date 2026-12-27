@@ -1,12 +1,11 @@
-import { createApp } from 'vue'
-import { createPinia } from 'pinia'
-
+// src/main.ts
+import { createApp, h } from 'vue'
+import { MantineProvider } from '@mantine-vue/core'
 import App from './App.vue'
-import router from './router'
+import { theme } from './theme'
+import '@mantine-vue/core/styles.css'
+import './style.css'
 
-const app = createApp(App)
-
-app.use(createPinia())
-app.use(router)
-
-app.mount('#app')
+createApp({
+  render: () => h(MantineProvider, { theme, defaultColorScheme: 'auto' }, () => h(App)),
+}).mount('#app')

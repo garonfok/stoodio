@@ -21,7 +21,8 @@
 		"vscode": {
 			"extensions": [
 				"inferrinizzard.prettier-sql-vscode",
-				"ckolkman.vscode-postgres"
+				"ckolkman.vscode-postgres",
+				"Vue.volar"
 			]
 		}
 	}
