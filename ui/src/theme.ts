@@ -15,6 +15,7 @@ export const theme = {
     Menu: {
       classNames: {
         dropdown: 'menu',
+        label: 'menu-label',
         item: 'menu-item',
         itemLabel: 'menu-item-label',
         itemIndicator: 'menu-item-indicator',
@@ -28,6 +29,15 @@ export const theme = {
         overlay: 'drawer-overlay',
         content: 'drawer',
         body: 'drawer-body',
+      },
+    },
+    Modal: {
+      classNames: {
+        overlay: 'modal-overlay',
+        inner: 'modal-inner',
+        content: 'modal',
+        header: 'modal-header',
+        title: 'modal-title',
       },
     },
   },

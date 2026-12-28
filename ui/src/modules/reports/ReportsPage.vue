@@ -7,7 +7,7 @@ import LessonsCard from './LessonsCard.vue'
 import { PERIODS } from './periods'
 import PerformanceCard from './PerformanceCard.vue'
 import TrendsPanel from './TrendsPanel.vue'
-import { useDashboard } from './useDashboard'
+import { useReports } from './useReports'
 
 const {
   period,
@@ -18,7 +18,7 @@ const {
   current,
   previous,
   weeks,
-} = useDashboard()
+} = useReports()
 const trendsOpened = ref(true)
 // Without data the chart would show zero lessons
 const showTrends = computed(() => trendsOpened.value && status.value !== 'error')
@@ -29,7 +29,7 @@ load()
 <template>
   <div class="page" :class="{ 'with-trends': showTrends }">
     <main class="main">
-      <PageHeader title="Home" subtitle="See how lessons are going across your studio" />
+      <PageHeader title="Reports" subtitle="See how lessons are going across your studio" />
 
       <div class="toolbar">
         <SelectMenu v-model="studentId" label="Student" :options="studentOptions">

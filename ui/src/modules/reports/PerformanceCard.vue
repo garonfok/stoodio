@@ -10,11 +10,6 @@ const props = defineProps<{ current: LessonSummary; previous: LessonSummary }>()
 const STATS: { key: keyof LessonSummary; label: string; info?: string }[] = [
   { key: 'completed', label: 'Completed' },
   {
-    key: 'hoursTaught',
-    label: 'Hours taught',
-    info: 'Total length of completed lessons',
-  },
-  {
     key: 'cancelled',
     label: 'Cancelled',
     info: 'Cancelled by you or by the student',
@@ -22,12 +17,10 @@ const STATS: { key: keyof LessonSummary; label: string; info?: string }[] = [
   { key: 'noShow', label: 'No-shows' },
 ]
 
-const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
-
 const stats = computed(() =>
   STATS.map((stat) => ({
     ...stat,
-    value: number.format(props.current[stat.key]),
+    value: props.current[stat.key],
     change: percentChange(props.current[stat.key], props.previous[stat.key]),
   })),
 )
@@ -68,7 +61,7 @@ const stats = computed(() =>
 <style scoped>
 .stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .stat {
@@ -122,19 +115,5 @@ dt {
   color: var(--text-strong);
   font-size: 12px;
   font-weight: 500;
-}
-
-@media (max-width: 560px) {
-  .stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .stat:nth-child(3) {
-    border-left: 0;
-  }
-
-  .stat:nth-child(n + 3) {
-    border-top: 1px solid var(--border);
-  }
 }
 </style>

@@ -1,5 +1,6 @@
 import type { Lesson } from '../schedules/api'
-import { addDays, startOfWeek, type DateRange } from './periods'
+import { addDays, startOfWeek } from '../../lib/dates'
+import type { DateRange } from './periods'
 
 export interface LessonSummary {
   total: number
@@ -7,7 +8,6 @@ export interface LessonSummary {
   scheduled: number
   cancelled: number
   noShow: number
-  hoursTaught: number
 }
 
 export interface WeekSummary extends LessonSummary {
@@ -28,14 +28,12 @@ export function summarize(lessons: Lesson[]): LessonSummary {
     scheduled: 0,
     cancelled: 0,
     noShow: 0,
-    hoursTaught: 0,
   }
 
   for (const lesson of lessons) {
     switch (lesson.status) {
       case 'completed':
         summary.completed++
-        summary.hoursTaught += lesson.duration_mins / 60
         break
       case 'scheduled':
         summary.scheduled++

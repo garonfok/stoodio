@@ -1,11 +1,14 @@
 <script setup lang="ts">
-defineProps<{ title: string }>()
+defineProps<{ title: string; note?: string }>()
 </script>
 
 <template>
   <section class="card" :aria-label="title">
     <div class="header">
-      <h2>{{ title }}</h2>
+      <div class="title">
+        <h2>{{ title }}</h2>
+        <span v-if="note" class="note">{{ note }}</span>
+      </div>
       <slot name="header" />
     </div>
     <div class="body">
@@ -23,6 +26,18 @@ defineProps<{ title: string }>()
 
 .header {
   padding: 10px 10px 12px;
+}
+
+.title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .body {

@@ -2,6 +2,7 @@
 import { NavLink } from '@mantine-vue/core'
 import {
   IconCalendar,
+  IconChartBar,
   IconHome,
   IconPigMoney,
   IconSettings,
@@ -17,6 +18,7 @@ const groups = [
     { link: '', label: 'Lessons', icon: IconCalendar },
     { link: '', label: 'Students', icon: IconUsers },
     { link: '', label: 'Billings', icon: IconPigMoney },
+    { link: '', label: 'Reports', icon: IconChartBar },
   ],
   // At the bottom of the sidebar
   [{ link: '', label: 'Settings', icon: IconSettings }],

@@ -45,6 +45,12 @@
   border-radius: var(--radius-md);
 }
 
+.menu-label {
+  padding: 6px 8px 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 .menu-item {
   display: flex;
   align-items: center;
@@ -105,4 +111,47 @@
 
 .drawer-body {
   height: 100%;
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgb(0 0 0 / 60%);
+}
+
+.modal-inner {
+  position: fixed;
+  inset: 0;
+  z-index: 201;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+.modal {
+  width: min(400px, 100%);
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+  pointer-events: auto;
+}
+
+.modal-header {
+  margin-bottom: 12px;
+}
+
+.modal-title {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 767px) {
+  .menu-item {
+    height: 44px;
+  }
 }

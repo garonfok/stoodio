@@ -2,20 +2,14 @@ import { computed, ref, shallowRef } from 'vue'
 import { listLessons, type Lesson } from '../schedules/api'
 import { fullName, listStudents, type Student } from '../students/api'
 import { lessonsIn, summarize, summarizeByWeek } from './metrics'
-import {
-  addDays,
-  currentRange,
-  PERIODS,
-  previousRange,
-  startOfWeek,
-  type Period,
-} from './periods'
+import { addDays, startOfWeek } from '../../lib/dates'
+import { currentRange, PERIODS, previousRange, type Period } from './periods'
 
 const TREND_WEEKS = 12
 
 export const ALL_STUDENTS = 'all'
 
-export function useDashboard() {
+export function useReports() {
   const now = shallowRef(new Date())
   const period = ref<Period>('month')
   const studentId = ref(ALL_STUDENTS)

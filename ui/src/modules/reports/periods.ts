@@ -1,3 +1,5 @@
+import { addDays } from '../../lib/dates'
+
 /** Includes start but not end. */
 export interface DateRange {
   start: Date
@@ -12,10 +14,6 @@ export const PERIODS = [
 ] as const
 
 export type Period = (typeof PERIODS)[number]['value']
-
-/** Midnight, a number of calendar days away. Safe across clock changes. */
-export const addDays = (date: Date, days: number) =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
 
 /** The period up to the end of today. */
 export function currentRange(period: Period, now: Date): DateRange {
@@ -42,7 +40,3 @@ export function previousRange(period: Period, now: Date): DateRange {
   // March 31 has no match in February, so stop at the end of the month
   return { start: previousStart, end: sameDay < start ? sameDay : start }
 }
-
-/** Monday of the week a date is in. */
-export const startOfWeek = (date: Date) =>
-  addDays(date, -((date.getDay() + 6) % 7))

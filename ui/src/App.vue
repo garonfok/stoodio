@@ -4,7 +4,8 @@ import { Drawer } from '@mantine-vue/core'
 import { IconMenu2 } from '@tabler/icons-vue'
 import AppSidebar from './components/AppSidebar.vue'
 import PageHeader from './components/PageHeader.vue'
-import DashboardPage from './modules/dashboard/DashboardPage.vue'
+import HomePage from './modules/home/HomePage.vue'
+import ReportsPage from './modules/reports/ReportsPage.vue'
 
 const active = ref('Home')
 const opened = ref(false)
@@ -43,7 +44,8 @@ function navigate(label: string) {
       <AppSidebar :active="active" @navigate="navigate" />
     </Drawer>
 
-    <DashboardPage v-if="active === 'Home'" />
+    <HomePage v-if="active === 'Home'" />
+    <ReportsPage v-else-if="active === 'Reports'" />
     <main v-else class="placeholder">
       <PageHeader :title="active" subtitle="This page isn't built yet." />
     </main>
