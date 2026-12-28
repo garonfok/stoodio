@@ -9,9 +9,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@catppuccin/palette": "^1.8.0",
     "@mantine-vue/core": "^3.11.0",
     "@mantine-vue/hooks": "^3.11.0",
+    "@tabler/icons-vue": "^3.62.0",
     "vue": "^3.5.48"
   },
   "devDependencies": {
@@ -21,9 +21,6 @@
     "@vitejs/devtools-vite": "^0.9.2",
     "@vitejs/plugin-vue": "^6.1.2",
     "@vue/tsconfig": "^0.9.1",
-    "postcss": "^8.5.35",
-    "postcss-preset-mantine": "^1.18.0",
-    "postcss-simple-vars": "^7.0.1",
     "typescript": "~6.0.3",
     "vite": "^8.4.5",
     "vue-tsc": "^3.4.3"

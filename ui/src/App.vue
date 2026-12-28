@@ -1,51 +1,103 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { AppShell, NavLink, Title } from '@mantine-vue/core'
-import {
-  IconHome,
-  IconCalendar,
-  IconUsers,
-  IconSettings,
-  IconPigMoney,
-} from '@tabler/icons-vue'
+import { Drawer } from '@mantine-vue/core'
+import { IconMenu2 } from '@tabler/icons-vue'
+import AppSidebar from './components/AppSidebar.vue'
+import PageHeader from './components/PageHeader.vue'
+import DashboardPage from './modules/dashboard/DashboardPage.vue'
 
+const active = ref('Home')
 const opened = ref(false)
-const active = ref('Billings')
 
-const data = [
-  { link: '', label: 'Home', icon: IconHome },
-  { link: '', label: 'Lessons', icon: IconCalendar },
-  { link: '', label: 'Students', icon: IconUsers },
-  { link: '', label: 'Billings', icon: IconPigMoney },
-  { link: '', label: 'Settings', icon: IconSettings },
-]
+function navigate(label: string) {
+  active.value = label
+  opened.value = false
+}
 </script>
 
 <template>
-  <AppShell
-    padding="md"
-    :navbar="{
-      width: 300,
-      breakpoint: 'sm',
-      collapsed: { mobile: !opened },
-    }"
-  >
-    <AppShell.Navbar class="nav">
-      <Title :order="4" class="navTitle"><a>Stoodio</a></Title>
-      <NavLink
-        v-for="item in data"
-        :key="item.label"
-        :href="item.link"
-        :label="item.label"
-        :active="item.label === active"
-        @click.prevent="active = item.label"
-      >
-        <template #leftSection>
-          <component :is="item.icon" :size="20" :stroke="1.5" />
-        </template>
-      </NavLink>
-    </AppShell.Navbar>
+  <div class="shell">
+    <aside class="sidebar">
+      <AppSidebar :active="active" @navigate="navigate" />
+    </aside>
 
-    <AppShell.Main style="background-color: var(--accent-bg)">Main</AppShell.Main>
-  </AppShell>
+    <header class="topbar">
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="Open menu"
+        @click="opened = true"
+      >
+        <IconMenu2 :size="18" :stroke="1.5" />
+      </button>
+      <span class="topbar-title">Stoodio</span>
+    </header>
+
+    <Drawer
+      :opened="opened"
+      :with-close-button="false"
+      title="Menu"
+      :class-names="{ header: 'visually-hidden' }"
+      @close="opened = false"
+    >
+      <AppSidebar :active="active" @navigate="navigate" />
+    </Drawer>
+
+    <DashboardPage v-if="active === 'Home'" />
+    <main v-else class="placeholder">
+      <PageHeader :title="active" subtitle="This page isn't built yet." />
+    </main>
+  </div>
 </template>
+
+<style scoped>
+.shell {
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow-y: auto;
+  background: var(--bg-sidebar);
+}
+
+.topbar {
+  display: none;
+}
+
+.placeholder {
+  padding: 20px;
+}
+
+@media (max-width: 767px) {
+  .shell {
+    display: block;
+  }
+
+  .sidebar {
+    display: none;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-sidebar);
+  }
+
+  .topbar-title {
+    color: var(--text-strong);
+    font-weight: 600;
+  }
+}
+</style>
