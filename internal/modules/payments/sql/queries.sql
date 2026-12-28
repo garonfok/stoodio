@@ -110,6 +110,13 @@ FROM
 WHERE
   student_id = sqlc.arg (student_id);
 
+-- name: ListBilledStudentIDs :many
+-- Retrieves the ids of students who have a billing profile
+SELECT
+  student_id
+FROM
+  payments.billing_profiles;
+
 -- name: UpdateBillingProfile :one
 -- Updates a billing profile and returns the updated record. Null leaves
 -- the rate as it is
@@ -268,6 +275,33 @@ WHERE
 ORDER BY
   received_at DESC,
   id DESC;
+
+-- name: ListPendingPayments :many
+-- Retrieves payments that haven't cleared or bounced yet, oldest first. Leaves
+-- out voided ones
+SELECT
+  *
+FROM
+  payments.payments
+WHERE
+  status = 'pending'
+  AND voided_at IS NULL
+ORDER BY
+  received_at ASC,
+  id ASC;
+
+-- name: SumClearedPayments :one
+-- Sums the cleared payments received between two timestamps. Leaves out voided
+-- ones
+SELECT
+  COALESCE(SUM(amount_cents), 0)::BIGINT AS received_cents
+FROM
+  payments.payments
+WHERE
+  status = 'cleared'
+  AND voided_at IS NULL
+  AND received_at >= sqlc.arg (starts_at)
+  AND received_at < sqlc.arg (ends_at);
 
 -- name: GetCharge :one
 -- Retrieves a charge by its id

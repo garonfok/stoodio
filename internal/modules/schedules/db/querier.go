@@ -32,12 +32,17 @@ type Querier interface {
 	// Retrieves and locks the lessons generated from a schedule for a given date
 	// onwards
 	ListGeneratedLessons(ctx context.Context, arg ListGeneratedLessonsParams) ([]SchedulesLessonOccurrence, error)
+	// Retrieves the dates that already have a lesson from a schedule, from a given
+	// date onwards
+	ListGeneratedSlots(ctx context.Context, firstDate time.Time) ([]ListGeneratedSlotsRow, error)
 	// Retrieves all lessons happening between two timestamps
 	ListLessonsBetween(ctx context.Context, arg ListLessonsBetweenParams) ([]SchedulesLessonDetail, error)
 	// Retrieves a schedule's lessons with a given status, from a given time onwards
 	ListLessonsBySchedule(ctx context.Context, arg ListLessonsByScheduleParams) ([]SchedulesLessonDetail, error)
 	// Retrieves all of a student's lessons, newest first
 	ListLessonsByStudent(ctx context.Context, studentID uuid.UUID) ([]SchedulesLessonDetail, error)
+	// Retrieves lessons that are still scheduled and started before a given time
+	ListScheduledLessonsBefore(ctx context.Context, startsBefore time.Time) ([]SchedulesLessonDetail, error)
 	// Retrieves a student's recurring lesson schedules with the default location
 	ListSchedulesByStudent(ctx context.Context, studentID uuid.UUID) ([]ListSchedulesByStudentRow, error)
 	// Locks a lesson until the transaction ends and returns its status, so the

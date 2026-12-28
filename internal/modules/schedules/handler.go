@@ -25,7 +25,8 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error, 
 		errors.Is(err, ErrLessonNotFound), errors.Is(err, ErrNoUpcomingLesson):
 		http.Error(w, err.Error(), http.StatusNotFound)
 
-	case errors.Is(err, ErrLessonNotScheduled), errors.Is(err, ErrLessonAlreadyScheduled), errors.Is(err, ErrNoBillingProfile):
+	case errors.Is(err, ErrLessonNotScheduled), errors.Is(err, ErrLessonAlreadyScheduled), errors.Is(err, ErrLessonAlreadyCancelled),
+		errors.Is(err, ErrLessonNotStarted), errors.Is(err, ErrNoBillingProfile):
 		http.Error(w, err.Error(), http.StatusConflict)
 
 	case errors.Is(err, ErrScheduleStudentMismatch), errors.Is(err, ErrInvalidDateRange), errors.Is(err, ErrInvalidMonth):
@@ -51,6 +52,8 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /lessons/month", h.handleCreateLessonsForMonth)
 	mux.HandleFunc("GET /lessons", h.handleListLessons)
 	mux.HandleFunc("GET /lessons/upcoming", h.handleGetUpcomingLesson)
+	mux.HandleFunc("GET /lessons/missing-location", h.handleListLessonsMissingLocation)
+	mux.HandleFunc("GET /lessons/missing-months", h.handleListMissingMonths)
 	mux.HandleFunc("GET /lessons/{id}", h.handleGetLesson)
 	mux.HandleFunc("PATCH /lessons/{id}", h.handlePatchLesson)
 	mux.HandleFunc("PUT /lessons/{id}/link", h.handleSetLessonLink)
@@ -233,11 +236,11 @@ func (h *Handler) handleCreateLessonsForMonth(w http.ResponseWriter, r *http.Req
 }
 
 func (h *Handler) handleListLessons(w http.ResponseWriter, r *http.Request) {
-	startsAt, ok := readTimeQuery(w, r, "starts_at")
+	startsAt, ok := httpx.ReadTimeQuery(w, r, "starts_at")
 	if !ok {
 		return
 	}
-	endsAt, ok := readTimeQuery(w, r, "ends_at")
+	endsAt, ok := httpx.ReadTimeQuery(w, r, "ends_at")
 	if !ok {
 		return
 	}
@@ -257,6 +260,24 @@ func (h *Handler) handleGetUpcomingLesson(w http.ResponseWriter, r *http.Request
 		return
 	}
 	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
+}
+
+func (h *Handler) handleListLessonsMissingLocation(w http.ResponseWriter, r *http.Request) {
+	lessons, err := h.service.ListLessonsMissingLocation(r.Context())
+	if err != nil {
+		h.writeError(w, r, err, "Failed to list lessons without a location")
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, list.Map(lessons, toLessonResponse))
+}
+
+func (h *Handler) handleListMissingMonths(w http.ResponseWriter, r *http.Request) {
+	months, err := h.service.ListMissingMonths(r.Context())
+	if err != nil {
+		h.writeError(w, r, err, "Failed to list months with missing lessons")
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, list.Map(months, toMissingMonthResponse))
 }
 
 func (h *Handler) handleGetLesson(w http.ResponseWriter, r *http.Request) {
@@ -433,16 +454,6 @@ func (h *Handler) respondWithLesson(w http.ResponseWriter, r *http.Request, acti
 	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
 }
 
-// readTimeQuery reads a time from the query string, e.g. ?starts_at=2027-01-04T08:00:00Z
-func readTimeQuery(w http.ResponseWriter, r *http.Request, name string) (value time.Time, ok bool) {
-	value, err := time.Parse(time.RFC3339, r.URL.Query().Get(name))
-	if err != nil {
-		http.Error(w, name+" is required and must look like 2027-01-04T08:00:00Z", http.StatusBadRequest)
-		return time.Time{}, false
-	}
-	return value, true
-}
-
 func toScheduleResponse(schedule Schedule) ScheduleResponse {
 	return ScheduleResponse{
 		ID:                schedule.ID,
@@ -472,5 +483,13 @@ func toLessonResponse(lesson Lesson) LessonResponse {
 		Address:       (*AddressBody)(lesson.Address),
 		CreatedAt:     lesson.CreatedAt,
 		UpdatedAt:     lesson.UpdatedAt,
+	}
+}
+
+func toMissingMonthResponse(month MissingMonth) MissingMonthResponse {
+	return MissingMonthResponse{
+		Year:    month.Year,
+		Month:   int(month.Month),
+		Lessons: month.Lessons,
 	}
 }

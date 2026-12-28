@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -61,6 +62,17 @@ func run() error {
 	paymentService := payments.NewService(payments.NewRepository(pool), uow, studentService, time.Now)
 	scheduleService := schedules.NewService(schedules.NewRepository(pool), uow, studentService, paymentService, time.Now)
 	studentService.OnLeave(scheduleService.CancelLessonsOnLeave)
+
+	// Wait for a running job before the deferred pool.Close above
+	jobsCtx, stopJobs := context.WithCancel(context.Background())
+	var jobs sync.WaitGroup
+	jobs.Go(func() {
+		runEvery(jobsCtx, time.Minute, func(ctx context.Context) {
+			completePastLessons(ctx, scheduleService)
+		})
+	})
+	defer jobs.Wait()
+	defer stopJobs()
 
 	mux := http.NewServeMux()
 	students.NewHandler(studentService).RegisterRoutes(mux)

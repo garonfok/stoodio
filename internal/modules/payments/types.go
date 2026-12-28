@@ -222,6 +222,10 @@ type CreateBillingProfileRequest struct {
 	DefaultRateCents *int64    `json:"default_rate_cents"` // a pointer, so leaving it out isn't a free student
 }
 
+type MissingBillingProfilesResponse struct {
+	StudentIDs []uuid.UUID `json:"student_ids"`
+}
+
 type PatchBillingProfileRequest struct {
 	DefaultRateCents         optional.Optional[int64]     `json:"default_rate_cents"`
 	PreferredPaymentMethodID optional.Optional[uuid.UUID] `json:"preferred_payment_method_id"`
@@ -295,6 +299,10 @@ type PaymentResponse struct {
 	CreatedAt         time.Time         `json:"created_at"`
 	UpdatedAt         time.Time         `json:"updated_at"`
 	VoidedAt          *time.Time        `json:"voided_at"`
+}
+
+type ReceivedResponse struct {
+	ReceivedCents int64 `json:"received_cents"`
 }
 
 type AddChargeRequest struct {

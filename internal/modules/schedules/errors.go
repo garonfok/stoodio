@@ -10,6 +10,8 @@ var (
 	ErrStudentNotFound         = errors.New("student not found")
 	ErrScheduleStudentMismatch = errors.New("schedule belongs to a different student")
 	ErrLessonNotScheduled      = errors.New("lesson is no longer scheduled")
+	ErrLessonAlreadyCancelled  = errors.New("lesson is already cancelled")
+	ErrLessonNotStarted        = errors.New("lesson hasn't started yet")
 	ErrLessonAlreadyScheduled  = errors.New("lesson is already scheduled")
 	ErrInvalidDateRange        = errors.New("end must be after start")
 	ErrInvalidMonth            = errors.New("month must be between 1 and 12")

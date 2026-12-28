@@ -19,6 +19,7 @@ type Service interface {
 	GetBillingProfile(ctx context.Context, studentId uuid.UUID) (BillingProfile, error)
 	UpdateBillingProfile(ctx context.Context, input UpdateBillingProfileInput) (BillingProfile, error)
 	DeleteBillingProfile(ctx context.Context, id uuid.UUID) error
+	ListStudentsWithoutBillingProfile(ctx context.Context) ([]uuid.UUID, error)
 
 	// Payment methods
 	AddPaymentMethod(ctx context.Context, input AddPaymentMethodInput) (PaymentMethod, error)
@@ -30,6 +31,8 @@ type Service interface {
 	RecordPayment(ctx context.Context, input RecordPaymentInput) (Payment, error)
 	GetPayment(ctx context.Context, id uuid.UUID) (Payment, error)
 	ListPaymentsByStudent(ctx context.Context, studentId uuid.UUID) ([]Payment, error)
+	ListPendingPayments(ctx context.Context) ([]Payment, error)
+	GetReceivedCents(ctx context.Context, startsAt time.Time, endsAt time.Time) (int64, error)
 	UpdatePayment(ctx context.Context, input UpdatePaymentInput) (Payment, error)
 	ChangePaymentStatus(ctx context.Context, id uuid.UUID, to PaymentStatus) (Payment, error)
 	VoidPayment(ctx context.Context, id uuid.UUID) (Payment, error)
@@ -53,6 +56,7 @@ type Service interface {
 // StudentLookup is what this module needs from the students module
 type StudentLookup interface {
 	StudentExists(ctx context.Context, id uuid.UUID) (bool, error)
+	ListActiveStudentIDs(ctx context.Context) ([]uuid.UUID, error)
 }
 
 type service struct {
@@ -107,6 +111,22 @@ func (s *service) UpdateBillingProfile(ctx context.Context, input UpdateBillingP
 // DeleteBillingProfile keeps the student's charges and payments
 func (s *service) DeleteBillingProfile(ctx context.Context, id uuid.UUID) error {
 	return s.repo.DeleteBillingProfile(ctx, id)
+}
+
+// ListStudentsWithoutBillingProfile returns active students whose lessons can't
+// be charged yet
+func (s *service) ListStudentsWithoutBillingProfile(ctx context.Context) ([]uuid.UUID, error) {
+	active, err := s.students.ListActiveStudentIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	withProfile, err := s.repo.ListBilledStudentIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(active, func(id uuid.UUID) bool {
+		return slices.Contains(withProfile, id)
+	}), nil
 }
 
 // ---------------------------------------------------------------------------
@@ -224,6 +244,20 @@ func (s *service) GetPayment(ctx context.Context, id uuid.UUID) (Payment, error)
 
 func (s *service) ListPaymentsByStudent(ctx context.Context, studentId uuid.UUID) ([]Payment, error) {
 	return s.repo.ListPaymentsByStudent(ctx, studentId)
+}
+
+// ListPendingPayments lists whichever has waited longest first
+func (s *service) ListPendingPayments(ctx context.Context) ([]Payment, error) {
+	return s.repo.ListPendingPayments(ctx)
+}
+
+// GetReceivedCents adds up the cleared payments received between two times. It
+// includes startsAt but not endsAt
+func (s *service) GetReceivedCents(ctx context.Context, startsAt time.Time, endsAt time.Time) (int64, error) {
+	if !endsAt.After(startsAt) {
+		return 0, ErrInvalidDateRange
+	}
+	return s.repo.SumClearedPayments(ctx, startsAt, endsAt)
 }
 
 // UpdatePayment corrects a payment's details. Its status has its own rules, in

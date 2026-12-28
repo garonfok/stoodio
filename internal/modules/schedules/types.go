@@ -138,6 +138,19 @@ type CreateGeneratedLessonInput struct {
 	Format         LessonFormat
 }
 
+// MissingMonth is a month that doesn't have all of its weekly lessons yet
+type MissingMonth struct {
+	Year    int
+	Month   time.Month
+	Lessons int // how many are missing
+}
+
+// GeneratedSlot is a date that already has a lesson from a schedule
+type GeneratedSlot struct {
+	ScheduleID     int64
+	OccurrenceDate time.Time
+}
+
 type UpdateLessonInput struct {
 	ID            int64
 	ScheduledDate optional.Optional[time.Time]
@@ -242,6 +255,12 @@ type CreateLessonsForMonthRequest struct {
 type CreateLessonsForMonthResponse struct {
 	Lessons    []LessonResponse `json:"lessons"`
 	Incomplete bool             `json:"incomplete"`
+}
+
+type MissingMonthResponse struct {
+	Year    int `json:"year"`
+	Month   int `json:"month"`
+	Lessons int `json:"lessons"`
 }
 
 type CancelLessonRequest struct {

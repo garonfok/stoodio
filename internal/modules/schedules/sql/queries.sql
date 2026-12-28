@@ -310,6 +310,30 @@ WHERE
 ORDER BY
   scheduled_date ASC;
 
+-- name: ListScheduledLessonsBefore :many
+-- Retrieves lessons that are still scheduled and started before a given time
+SELECT
+  *
+FROM
+  schedules.lesson_details
+WHERE
+  scheduled_date < sqlc.arg (starts_before)
+  AND status = 'scheduled'
+ORDER BY
+  scheduled_date ASC;
+
+-- name: ListGeneratedSlots :many
+-- Retrieves the dates that already have a lesson from a schedule, from a given
+-- date onwards
+SELECT
+  schedule_id::BIGINT AS schedule_id,
+  occurrence_date::DATE AS occurrence_date
+FROM
+  schedules.lesson_occurrences
+WHERE
+  schedule_id IS NOT NULL
+  AND occurrence_date >= sqlc.arg (first_date)::DATE;
+
 -- name: UpdateSchedule :exec
 -- Updates a schedule. Null leaves a field as it is
 UPDATE schedules.lesson_schedules

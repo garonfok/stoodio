@@ -33,6 +33,7 @@ type Repository interface {
 	ListLessonsBetween(ctx context.Context, startsAt time.Time, endsAt time.Time) ([]Lesson, error)
 	ListLessonsByStudent(ctx context.Context, studentId uuid.UUID) ([]Lesson, error)
 	ListLessonsBySchedule(ctx context.Context, scheduleId int64, startsFrom time.Time, status LessonStatus) ([]Lesson, error)
+	ListScheduledLessonsBefore(ctx context.Context, startsBefore time.Time) ([]Lesson, error)
 	LockLesson(ctx context.Context, id int64) (LessonStatus, error)
 	UpdateLesson(ctx context.Context, input UpdateLessonInput) error
 	UpdateLessonStatusBySchedule(ctx context.Context, scheduleId int64, startsFrom time.Time, from LessonStatus, to LessonStatus) (int, error)
@@ -43,6 +44,7 @@ type Repository interface {
 	// Lessons created from a schedule
 	CreateGeneratedLesson(ctx context.Context, input CreateGeneratedLessonInput) (id int64, created bool, err error)
 	ListGeneratedLessons(ctx context.Context, scheduleId int64, firstDate time.Time) ([]GeneratedLesson, error)
+	ListGeneratedSlots(ctx context.Context, firstDate time.Time) ([]GeneratedSlot, error)
 	UpdateGeneratedLesson(ctx context.Context, lesson GeneratedLesson) error
 }
 
@@ -223,6 +225,15 @@ func (r *repository) ListLessonsBySchedule(ctx context.Context, scheduleId int64
 	return list.Map(records, toLesson), nil
 }
 
+// ListScheduledLessonsBefore includes lessons that are still going on
+func (r *repository) ListScheduledLessonsBefore(ctx context.Context, startsBefore time.Time) ([]Lesson, error) {
+	records, err := r.q(ctx).ListScheduledLessonsBefore(ctx, startsBefore)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list scheduled lessons: %w", err)
+	}
+	return list.Map(records, toLesson), nil
+}
+
 // LockLesson makes other changes to the lesson wait until the transaction ends,
 // so call it inside a unit of work
 func (r *repository) LockLesson(ctx context.Context, id int64) (LessonStatus, error) {
@@ -331,6 +342,18 @@ func (r *repository) ListGeneratedLessons(ctx context.Context, scheduleId int64,
 		return nil, fmt.Errorf("failed to list generated lessons: %w", err)
 	}
 	return list.Map(records, toGeneratedLesson), nil
+}
+
+// ListGeneratedSlots lists every schedule's dates that already have a lesson,
+// whatever its status
+func (r *repository) ListGeneratedSlots(ctx context.Context, firstDate time.Time) ([]GeneratedSlot, error) {
+	records, err := r.q(ctx).ListGeneratedSlots(ctx, firstDate)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list generated slots: %w", err)
+	}
+	return list.Map(records, func(record schedules.ListGeneratedSlotsRow) GeneratedSlot {
+		return GeneratedSlot(record)
+	}), nil
 }
 
 func (r *repository) UpdateGeneratedLesson(ctx context.Context, lesson GeneratedLesson) error {

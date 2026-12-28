@@ -31,7 +31,7 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error, 
 		errors.Is(err, ErrChargeExists), errors.Is(err, ErrChargeNotActive):
 		http.Error(w, err.Error(), http.StatusConflict)
 
-	case errors.Is(err, ErrInvalidPaymentMethodDetails), errors.Is(err, ErrInvalidChargeSource):
+	case errors.Is(err, ErrInvalidPaymentMethodDetails), errors.Is(err, ErrInvalidChargeSource), errors.Is(err, ErrInvalidDateRange):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 
 	default:
@@ -43,6 +43,7 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error, 
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	// Billing profiles
 	mux.HandleFunc("POST /billing-profiles", h.handleCreateBillingProfile)
+	mux.HandleFunc("GET /billing-profiles/missing", h.handleListMissingBillingProfiles)
 	mux.HandleFunc("PATCH /billing-profiles/{id}", h.handlePatchBillingProfile)
 	mux.HandleFunc("DELETE /billing-profiles/{id}", h.handleDeleteBillingProfile)
 
@@ -54,6 +55,8 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 	// Payments
 	mux.HandleFunc("POST /payments", h.handleRecordPayment)
+	mux.HandleFunc("GET /payments/pending", h.handleListPendingPayments)
+	mux.HandleFunc("GET /payments/received", h.handleGetReceived)
 	mux.HandleFunc("GET /payments/{id}", h.handleGetPayment)
 	mux.HandleFunc("PATCH /payments/{id}", h.handlePatchPayment)
 	mux.HandleFunc("POST /payments/{id}/clear", h.handleClearPayment)
@@ -95,6 +98,15 @@ func (h *Handler) handleCreateBillingProfile(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	httpx.WriteJSON(w, r, http.StatusCreated, BillingProfileResponse(profile))
+}
+
+func (h *Handler) handleListMissingBillingProfiles(w http.ResponseWriter, r *http.Request) {
+	studentIds, err := h.service.ListStudentsWithoutBillingProfile(r.Context())
+	if err != nil {
+		h.writeError(w, r, err, "Failed to list students without a billing profile")
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, MissingBillingProfilesResponse{StudentIDs: studentIds})
 }
 
 func (h *Handler) handleGetStudentBillingProfile(w http.ResponseWriter, r *http.Request) {
@@ -256,6 +268,33 @@ func (h *Handler) handleRecordPayment(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) handleGetPayment(w http.ResponseWriter, r *http.Request) {
 	h.respondWithPayment(w, r, h.service.GetPayment, "Failed to get payment")
+}
+
+func (h *Handler) handleListPendingPayments(w http.ResponseWriter, r *http.Request) {
+	payments, err := h.service.ListPendingPayments(r.Context())
+	if err != nil {
+		h.writeError(w, r, err, "Failed to list pending payments")
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, list.Map(payments, toPaymentResponse))
+}
+
+func (h *Handler) handleGetReceived(w http.ResponseWriter, r *http.Request) {
+	startsAt, ok := httpx.ReadTimeQuery(w, r, "starts_at")
+	if !ok {
+		return
+	}
+	endsAt, ok := httpx.ReadTimeQuery(w, r, "ends_at")
+	if !ok {
+		return
+	}
+
+	cents, err := h.service.GetReceivedCents(r.Context(), startsAt, endsAt)
+	if err != nil {
+		h.writeError(w, r, err, "Failed to add up received payments")
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, ReceivedResponse{ReceivedCents: cents})
 }
 
 func (h *Handler) handlePatchPayment(w http.ResponseWriter, r *http.Request) {

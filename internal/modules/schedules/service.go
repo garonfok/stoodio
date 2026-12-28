@@ -3,10 +3,12 @@ package schedules
 import (
 	"api/internal/platform/database"
 	"api/internal/platform/optional"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,9 +33,14 @@ type Service interface {
 	ListLessonsBetween(ctx context.Context, startsAt time.Time, endsAt time.Time) ([]Lesson, error)
 	ListLessonsByStudent(ctx context.Context, studentId uuid.UUID) ([]Lesson, error)
 
+	// What needs attention
+	ListLessonsMissingLocation(ctx context.Context) ([]Lesson, error)
+	ListMissingMonths(ctx context.Context) ([]MissingMonth, error)
+
 	// Changing lessons
 	UpdateLesson(ctx context.Context, input UpdateLessonInput) (Lesson, error)
 	CompleteLesson(ctx context.Context, id int64) (Lesson, error)
+	CompletePastLessons(ctx context.Context) (int, error)
 	CancelLesson(ctx context.Context, id int64, cancelledBy CancelledBy) (Lesson, error)
 	NoShowLesson(ctx context.Context, id int64) (Lesson, error)
 	ReopenLesson(ctx context.Context, id int64) (Lesson, error)
@@ -57,6 +64,10 @@ type LessonBilling interface {
 	ChargeLesson(ctx context.Context, lessonId int64, studentId uuid.UUID, lessonDate time.Time) error
 	VoidLessonCharge(ctx context.Context, lessonId int64) error
 }
+
+// attentionWindow is how far ahead to look for problems that need fixing before
+// a lesson happens
+const attentionWindow = 14 * 24 * time.Hour
 
 type service struct {
 	repo     Repository
@@ -437,6 +448,84 @@ func (s *service) ListLessonsByStudent(ctx context.Context, studentId uuid.UUID)
 	return s.repo.ListLessonsByStudent(ctx, studentId)
 }
 
+// ListLessonsMissingLocation returns the next two weeks' lessons that have no
+// link, if they're online, or no address, if they're in person
+func (s *service) ListLessonsMissingLocation(ctx context.Context) ([]Lesson, error) {
+	now := s.now()
+	lessons, err := s.repo.ListLessonsBetween(ctx, now, now.Add(attentionWindow))
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(lessons, func(lesson Lesson) bool {
+		return lesson.Status != LSScheduled || lesson.hasLocation()
+	}), nil
+}
+
+// ListMissingMonths returns the months where CreateLessonsForMonth still has
+// lessons to create, earliest first. It checks this month, and next month once
+// it's two weeks away
+func (s *service) ListMissingMonths(ctx context.Context) ([]MissingMonth, error) {
+	now := s.now()
+	studentIds, err := s.students.ListActiveStudentIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	slots, err := s.repo.ListGeneratedSlots(ctx, now.AddDate(0, 0, -1))
+	if err != nil {
+		return nil, err
+	}
+
+	type slotKey struct {
+		scheduleId int64
+		date       string
+	}
+	taken := map[slotKey]bool{}
+	for _, slot := range slots {
+		taken[slotKey{slot.ScheduleID, slot.OccurrenceDate.Format(time.DateOnly)}] = true
+	}
+
+	type monthKey struct {
+		year  int
+		month time.Month
+	}
+	missing := map[monthKey]int{}
+	for _, id := range studentIds {
+		schedules, err := s.repo.ListSchedulesByStudent(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, schedule := range schedules {
+			location, err := loadLocation(schedule)
+			if err != nil {
+				return nil, err
+			}
+			today, soon := now.In(location), now.Add(attentionWindow).In(location)
+			months := []monthKey{{today.Year(), today.Month()}, {soon.Year(), soon.Month()}}
+
+			for _, key := range slices.Compact(months) {
+				dates, err := lessonDates(schedule, key.year, key.month)
+				if err != nil {
+					return nil, err
+				}
+				for _, date := range dates {
+					if !date.Before(now) && !taken[slotKey{schedule.ID, date.Format(time.DateOnly)}] {
+						missing[key]++
+					}
+				}
+			}
+		}
+	}
+
+	result := []MissingMonth{}
+	for key, lessons := range missing {
+		result = append(result, MissingMonth{Year: key.year, Month: key.month, Lessons: lessons})
+	}
+	slices.SortFunc(result, func(a, b MissingMonth) int {
+		return cmp.Or(cmp.Compare(a.Year, b.Year), cmp.Compare(a.Month, b.Month))
+	})
+	return result, nil
+}
+
 // UpdateLesson can change a lesson's notes and duration at any time, so you can
 // record that one ran long. That doesn't change the charge, because rates are per
 // lesson. Its date and format can only change while it's scheduled, and changing
@@ -461,27 +550,104 @@ func (s *service) CompleteLesson(ctx context.Context, id int64) (Lesson, error) 
 	})
 }
 
+// CompletePastLessons completes and charges every scheduled lesson that's over,
+// because a lesson counts as done unless someone cancels it. It returns how many
+// it completed. Run it regularly.
+//
+// Each lesson is saved separately, so a problem with one doesn't stop the
+// others. That means it can return a count and an error together
+func (s *service) CompletePastLessons(ctx context.Context) (int, error) {
+	lessons, err := s.repo.ListScheduledLessonsBefore(ctx, s.now())
+	if err != nil {
+		return 0, err
+	}
+
+	completed := 0
+	var errs []error
+	for _, lesson := range lessons {
+		updated, err := s.completeIfOver(ctx, lesson.ID)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("failed to complete lesson %d: %w", lesson.ID, err))
+			continue
+		}
+		if updated.Status == LSCompleted {
+			completed++
+		}
+	}
+	return completed, errors.Join(errs...)
+}
+
+// completeIfOver leaves the lesson alone if it isn't scheduled or isn't over.
+// It also leaves it if the student has no billing profile, so that adding one
+// later still charges them for it
+func (s *service) completeIfOver(ctx context.Context, id int64) (Lesson, error) {
+	return database.InTx(ctx, s.uow, func(ctx context.Context) (Lesson, error) {
+		// Lock it first, because it may have just been cancelled or moved
+		if _, err := s.repo.LockLesson(ctx, id); err != nil {
+			return Lesson{}, err
+		}
+		lesson, err := s.repo.GetLesson(ctx, id)
+		if err != nil {
+			return Lesson{}, err
+		}
+		if lesson.Status != LSScheduled || lesson.endsAt().After(s.now()) {
+			return lesson, nil
+		}
+
+		hasProfile, err := s.billing.HasBillingProfile(ctx, lesson.StudentID)
+		if err != nil || !hasProfile {
+			return lesson, err
+		}
+		return s.CompleteLesson(ctx, id)
+	})
+}
+
 func (s *service) CancelLesson(ctx context.Context, id int64, cancelledBy CancelledBy) (Lesson, error) {
 	status, err := cancelledStatus(cancelledBy)
 	if err != nil {
 		return Lesson{}, err
 	}
-	return s.changeLesson(ctx, id, mustBeScheduled, withStatus(status))
+	return s.cancelLesson(ctx, id, status)
 }
 
+// NoShowLesson only works once the lesson has started
 func (s *service) NoShowLesson(ctx context.Context, id int64) (Lesson, error) {
-	return s.changeLesson(ctx, id, mustBeScheduled, withStatus(LSNoShow))
+	return database.InTx(ctx, s.uow, func(ctx context.Context) (Lesson, error) {
+		lesson, err := s.cancelLesson(ctx, id, LSNoShow)
+		if err != nil {
+			return Lesson{}, err
+		}
+		if lesson.ScheduledDate.After(s.now()) {
+			return Lesson{}, ErrLessonNotStarted
+		}
+		return lesson, nil
+	})
 }
 
-// ReopenLesson undoes a completed, cancelled or no-show lesson, and voids its
-// charge if it has one
-func (s *service) ReopenLesson(ctx context.Context, id int64) (Lesson, error) {
+// cancelLesson voids the lesson's charge if it has one, because cancelled and
+// no-show lessons aren't charged
+func (s *service) cancelLesson(ctx context.Context, id int64, status LessonStatus) (Lesson, error) {
 	return database.InTx(ctx, s.uow, func(ctx context.Context) (Lesson, error) {
-		lesson, err := s.changeLesson(ctx, id, mustNotBeScheduled, withStatus(LSScheduled))
+		lesson, err := s.changeLesson(ctx, id, mustNotBeCancelled, withStatus(status))
 		if err != nil {
 			return Lesson{}, err
 		}
 		return lesson, s.billing.VoidLessonCharge(ctx, id)
+	})
+}
+
+// ReopenLesson undoes a cancelled, no-show or completed lesson, and voids its
+// charge if it has one. If the lesson is already over, that makes it completed
+// and charged again
+func (s *service) ReopenLesson(ctx context.Context, id int64) (Lesson, error) {
+	return database.InTx(ctx, s.uow, func(ctx context.Context) (Lesson, error) {
+		if _, err := s.changeLesson(ctx, id, mustNotBeScheduled, withStatus(LSScheduled)); err != nil {
+			return Lesson{}, err
+		}
+		if err := s.billing.VoidLessonCharge(ctx, id); err != nil {
+			return Lesson{}, err
+		}
+		return s.completeIfOver(ctx, id)
 	})
 }
 
@@ -578,12 +744,20 @@ func (s *service) changeLesson(ctx context.Context, id int64, check func(LessonS
 	})
 }
 
-// The status rules: a scheduled lesson can be changed, completed, cancelled or
-// marked as a no-show. Anything else has to be reopened first
+// The status rules: a scheduled lesson can be changed or completed. A scheduled
+// or completed lesson can be cancelled or marked as a no-show. Anything else has
+// to be reopened first
 
 func mustBeScheduled(status LessonStatus) error {
 	if status != LSScheduled {
 		return ErrLessonNotScheduled
+	}
+	return nil
+}
+
+func mustNotBeCancelled(status LessonStatus) error {
+	if status != LSScheduled && status != LSCompleted {
+		return ErrLessonAlreadyCancelled
 	}
 	return nil
 }
@@ -596,6 +770,17 @@ func mustNotBeScheduled(status LessonStatus) error {
 }
 
 func anyStatus(LessonStatus) error { return nil }
+
+func (l Lesson) endsAt() time.Time {
+	return l.ScheduledDate.Add(time.Duration(l.DurationMins) * time.Minute)
+}
+
+func (l Lesson) hasLocation() bool {
+	if l.Format == FormatOnline {
+		return l.OnlineLink != nil
+	}
+	return l.Address != nil
+}
 
 func withStatus(status LessonStatus) UpdateLessonInput {
 	return UpdateLessonInput{Status: optional.Of(status)}

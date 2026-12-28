@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -30,6 +31,16 @@ func ReadID(w http.ResponseWriter, r *http.Request, param string, name string) (
 		return 0, false
 	}
 	return id, true
+}
+
+// ReadTimeQuery reads a time from the query string, e.g. ?starts_at=2027-01-04T08:00:00Z
+func ReadTimeQuery(w http.ResponseWriter, r *http.Request, name string) (value time.Time, ok bool) {
+	value, err := time.Parse(time.RFC3339, r.URL.Query().Get(name))
+	if err != nil {
+		http.Error(w, name+" is required and must look like 2027-01-04T08:00:00Z", http.StatusBadRequest)
+		return time.Time{}, false
+	}
+	return value, true
 }
 
 // ReadBody decodes and validates a JSON body

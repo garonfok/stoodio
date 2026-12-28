@@ -43,6 +43,8 @@ type Querier interface {
 	GetPayment(ctx context.Context, id uuid.UUID) (PaymentsPayment, error)
 	// Retrieves the payment that was created with an idempotency key
 	GetPaymentByIdempotencyKey(ctx context.Context, idempotencyKey uuid.UUID) (PaymentsPayment, error)
+	// Retrieves the ids of students who have a billing profile
+	ListBilledStudentIDs(ctx context.Context) ([]uuid.UUID, error)
 	// Retrieves all charges associated with a student id, including voided ones
 	ListChargesByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsCharge, error)
 	// Sums each student's charges, and payments by status. Leaves out anything voided
@@ -51,6 +53,12 @@ type Querier interface {
 	ListPaymentMethodsByBillingProfile(ctx context.Context, billingProfileID uuid.UUID) ([]ListPaymentMethodsByBillingProfileRow, error)
 	// Retrieves all payments associated with a student id, including voided ones
 	ListPaymentsByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsPayment, error)
+	// Retrieves payments that haven't cleared or bounced yet, oldest first. Leaves
+	// out voided ones
+	ListPendingPayments(ctx context.Context) ([]PaymentsPayment, error)
+	// Sums the cleared payments received between two timestamps. Leaves out voided
+	// ones
+	SumClearedPayments(ctx context.Context, arg SumClearedPaymentsParams) (int64, error)
 	// Updates a billing profile and returns the updated record. Null leaves
 	// the rate as it is
 	UpdateBillingProfile(ctx context.Context, arg UpdateBillingProfileParams) (PaymentsBillingProfile, error)

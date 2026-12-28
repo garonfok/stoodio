@@ -20,6 +20,7 @@ type Repository interface {
 	GetBillingProfileByStudent(ctx context.Context, studentId uuid.UUID) (BillingProfile, error)
 	UpdateBillingProfile(ctx context.Context, input UpdateBillingProfileInput) (BillingProfile, error)
 	DeleteBillingProfile(ctx context.Context, id uuid.UUID) error
+	ListBilledStudentIDs(ctx context.Context) ([]uuid.UUID, error)
 
 	// Payment methods
 	CreatePaymentMethod(ctx context.Context, billingProfileId uuid.UUID, method TransactionMethod) (PaymentMethod, error)
@@ -36,6 +37,8 @@ type Repository interface {
 	CreatePayment(ctx context.Context, input CreatePaymentInput) (payment Payment, created bool, err error)
 	GetPayment(ctx context.Context, id uuid.UUID) (Payment, error)
 	ListPaymentsByStudent(ctx context.Context, studentId uuid.UUID) ([]Payment, error)
+	ListPendingPayments(ctx context.Context) ([]Payment, error)
+	SumClearedPayments(ctx context.Context, startsAt time.Time, endsAt time.Time) (int64, error)
 	UpdatePayment(ctx context.Context, input UpdatePaymentInput) (Payment, error)
 	SetPaymentStatus(ctx context.Context, input SetPaymentStatusInput) (Payment, error)
 	VoidPayment(ctx context.Context, id uuid.UUID, voidedAt time.Time) (Payment, error)
@@ -114,6 +117,15 @@ func (r *repository) UpdateBillingProfile(ctx context.Context, input UpdateBilli
 func (r *repository) DeleteBillingProfile(ctx context.Context, id uuid.UUID) error {
 	_, err := r.q(ctx).DeleteBillingProfile(ctx, id)
 	return database.MapNotFound(err, ErrBillingProfileNotFound, "failed to delete billing profile")
+}
+
+// ListBilledStudentIDs lists the students who have a billing profile
+func (r *repository) ListBilledStudentIDs(ctx context.Context) ([]uuid.UUID, error) {
+	ids, err := r.q(ctx).ListBilledStudentIDs(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list billed students: %w", err)
+	}
+	return ids, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -255,6 +267,27 @@ func (r *repository) ListPaymentsByStudent(ctx context.Context, studentId uuid.U
 		return nil, fmt.Errorf("failed to list payments: %w", err)
 	}
 	return list.Map(records, toPayment), nil
+}
+
+// ListPendingPayments leaves out voided payments
+func (r *repository) ListPendingPayments(ctx context.Context) ([]Payment, error) {
+	records, err := r.q(ctx).ListPendingPayments(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list pending payments: %w", err)
+	}
+	return list.Map(records, toPayment), nil
+}
+
+// SumClearedPayments leaves out voided payments
+func (r *repository) SumClearedPayments(ctx context.Context, startsAt time.Time, endsAt time.Time) (int64, error) {
+	cents, err := r.q(ctx).SumClearedPayments(ctx, payments.SumClearedPaymentsParams{
+		StartsAt: startsAt,
+		EndsAt:   endsAt,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("failed to sum cleared payments: %w", err)
+	}
+	return cents, nil
 }
 
 func (r *repository) UpdatePayment(ctx context.Context, input UpdatePaymentInput) (Payment, error) {

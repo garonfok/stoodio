@@ -421,6 +421,44 @@ func (q *Queries) ListGeneratedLessons(ctx context.Context, arg ListGeneratedLes
 	return items, nil
 }
 
+const listGeneratedSlots = `-- name: ListGeneratedSlots :many
+SELECT
+  schedule_id::BIGINT AS schedule_id,
+  occurrence_date::DATE AS occurrence_date
+FROM
+  schedules.lesson_occurrences
+WHERE
+  schedule_id IS NOT NULL
+  AND occurrence_date >= $1::DATE
+`
+
+type ListGeneratedSlotsRow struct {
+	ScheduleID     int64     `json:"schedule_id"`
+	OccurrenceDate time.Time `json:"occurrence_date"`
+}
+
+// Retrieves the dates that already have a lesson from a schedule, from a given
+// date onwards
+func (q *Queries) ListGeneratedSlots(ctx context.Context, firstDate time.Time) ([]ListGeneratedSlotsRow, error) {
+	rows, err := q.db.Query(ctx, listGeneratedSlots, firstDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGeneratedSlotsRow{}
+	for rows.Next() {
+		var i ListGeneratedSlotsRow
+		if err := rows.Scan(&i.ScheduleID, &i.OccurrenceDate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLessonsBetween = `-- name: ListLessonsBetween :many
 SELECT
   id, schedule_id, student_id, scheduled_date, timezone, duration_mins, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
@@ -552,6 +590,58 @@ ORDER BY
 // Retrieves all of a student's lessons, newest first
 func (q *Queries) ListLessonsByStudent(ctx context.Context, studentID uuid.UUID) ([]SchedulesLessonDetail, error) {
 	rows, err := q.db.Query(ctx, listLessonsByStudent, studentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SchedulesLessonDetail{}
+	for rows.Next() {
+		var i SchedulesLessonDetail
+		if err := rows.Scan(
+			&i.ID,
+			&i.ScheduleID,
+			&i.StudentID,
+			&i.ScheduledDate,
+			&i.Timezone,
+			&i.DurationMins,
+			&i.Status,
+			&i.Notes,
+			&i.LessonFormat,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OnlineLink,
+			&i.AddressName,
+			&i.AddressLine1,
+			&i.AddressLine2,
+			&i.AddressLocality,
+			&i.AddressAdminArea,
+			&i.AddressPostalCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listScheduledLessonsBefore = `-- name: ListScheduledLessonsBefore :many
+SELECT
+  id, schedule_id, student_id, scheduled_date, timezone, duration_mins, status, notes, lesson_format, created_at, updated_at, online_link, address_name, address_line_1, address_line_2, address_locality, address_admin_area, address_postal_code
+FROM
+  schedules.lesson_details
+WHERE
+  scheduled_date < $1
+  AND status = 'scheduled'
+ORDER BY
+  scheduled_date ASC
+`
+
+// Retrieves lessons that are still scheduled and started before a given time
+func (q *Queries) ListScheduledLessonsBefore(ctx context.Context, startsBefore time.Time) ([]SchedulesLessonDetail, error) {
+	rows, err := q.db.Query(ctx, listScheduledLessonsBefore, startsBefore)
 	if err != nil {
 		return nil, err
 	}

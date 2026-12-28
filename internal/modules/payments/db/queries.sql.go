@@ -519,6 +519,34 @@ func (q *Queries) GetPaymentByIdempotencyKey(ctx context.Context, idempotencyKey
 	return i, err
 }
 
+const listBilledStudentIDs = `-- name: ListBilledStudentIDs :many
+SELECT
+  student_id
+FROM
+  payments.billing_profiles
+`
+
+// Retrieves the ids of students who have a billing profile
+func (q *Queries) ListBilledStudentIDs(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listBilledStudentIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var student_id uuid.UUID
+		if err := rows.Scan(&student_id); err != nil {
+			return nil, err
+		}
+		items = append(items, student_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChargesByStudent = `-- name: ListChargesByStudent :many
 SELECT
   id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at, charge_date
@@ -786,6 +814,80 @@ func (q *Queries) ListPaymentsByStudent(ctx context.Context, studentID uuid.UUID
 		return nil, err
 	}
 	return items, nil
+}
+
+const listPendingPayments = `-- name: ListPendingPayments :many
+SELECT
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key, voided_at
+FROM
+  payments.payments
+WHERE
+  status = 'pending'
+  AND voided_at IS NULL
+ORDER BY
+  received_at ASC,
+  id ASC
+`
+
+// Retrieves payments that haven't cleared or bounced yet, oldest first. Leaves
+// out voided ones
+func (q *Queries) ListPendingPayments(ctx context.Context) ([]PaymentsPayment, error) {
+	rows, err := q.db.Query(ctx, listPendingPayments)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PaymentsPayment{}
+	for rows.Next() {
+		var i PaymentsPayment
+		if err := rows.Scan(
+			&i.ID,
+			&i.StudentID,
+			&i.AmountCents,
+			&i.TransactionMethod,
+			&i.Status,
+			&i.ExternalReference,
+			&i.ReceivedAt,
+			&i.SettledAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.IdempotencyKey,
+			&i.VoidedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sumClearedPayments = `-- name: SumClearedPayments :one
+SELECT
+  COALESCE(SUM(amount_cents), 0)::BIGINT AS received_cents
+FROM
+  payments.payments
+WHERE
+  status = 'cleared'
+  AND voided_at IS NULL
+  AND received_at >= $1
+  AND received_at < $2
+`
+
+type SumClearedPaymentsParams struct {
+	StartsAt time.Time `json:"starts_at"`
+	EndsAt   time.Time `json:"ends_at"`
+}
+
+// Sums the cleared payments received between two timestamps. Leaves out voided
+// ones
+func (q *Queries) SumClearedPayments(ctx context.Context, arg SumClearedPaymentsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, sumClearedPayments, arg.StartsAt, arg.EndsAt)
+	var received_cents int64
+	err := row.Scan(&received_cents)
+	return received_cents, err
 }
 
 const updateBillingProfile = `-- name: UpdateBillingProfile :one

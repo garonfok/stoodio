@@ -17,5 +17,6 @@ var (
 	ErrIdempotencyKeyReused        = errors.New("idempotency key was already used for something else")
 	ErrInvalidStatusChange         = errors.New("payment can't change to that status")
 	ErrInvalidPaymentMethodDetails = errors.New("details don't match the payment method")
+	ErrInvalidDateRange            = errors.New("end must be after start")
 	ErrInvalidChargeSource         = errors.New("lessons are charged when they're completed")
 )
