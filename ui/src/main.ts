@@ -5,6 +5,7 @@ import App from './App.vue'
 import { theme } from './theme'
 // Don't import '@mantine-vue/core/styles.css': Mantine only provides behavior
 // here, and every style is ours
+import '@fontsource/poppins'
 import './styles/base.css'
 import './styles/mantine.css'
 
