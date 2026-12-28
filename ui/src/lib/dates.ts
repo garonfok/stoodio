@@ -12,6 +12,30 @@ export const startOfMonth = (date: Date, months = 0) =>
 export const isSameDay = (a: Date, b: Date) =>
   a.toDateString() === b.toDateString()
 
+/** 2027/01/06, for a text input. See parseDateInput. */
+export const toDateInput = (date: Date) =>
+  [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('/')
+
+/** Midnight on a date like 2027/01/06, or null if it isn't a real date. */
+export function parseDateInput(text: string) {
+  const match = /^(\d{4})\/(\d{2})\/(\d{2})$/.exec(text.trim())
+  if (!match) return null
+  const [year, month, day] = match.slice(1).map(Number)
+  const date = new Date(year, month - 1, day)
+  // February 30 would turn into March 2
+  return date.getMonth() === month - 1 ? date : null
+}
+
+/** 16:30, for a time input. */
+export const toTimeInput = (date: Date) =>
+  [date.getHours(), date.getMinutes()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join(':')
+
 const format = (options: Intl.DateTimeFormatOptions) => {
   const formatter = new Intl.DateTimeFormat(undefined, options)
   return (date: Date) => formatter.format(date)
@@ -27,3 +51,18 @@ export const formatShortDay = format({ weekday: 'short', month: 'short', day: 'n
 export const formatDate = format({ month: 'short', day: 'numeric' })
 /** December */
 export const formatMonth = format({ month: 'long' })
+/** Dec */
+export const formatShortMonth = format({ month: 'short' })
+/** December 2026 */
+export const formatMonthYear = format({ month: 'long', year: 'numeric' })
+/** Tuesday, December 29, 2026 */
+export const formatFullDay = format({
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+  year: 'numeric',
+})
+/** Tue */
+export const formatWeekday = format({ weekday: 'short' })
+/** 4 PM */
+export const formatHour = format({ hour: 'numeric' })

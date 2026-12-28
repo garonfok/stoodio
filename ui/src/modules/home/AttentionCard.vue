@@ -65,11 +65,6 @@ const profileItems = computed(() =>
   })),
 )
 
-async function createLessons(year: number, month: number) {
-  const { incomplete } = await createLessonsForMonth(year, month)
-  if (incomplete) throw new Error("some lessons couldn't be created")
-}
-
 const monthItems = computed(() =>
   props.data.missingMonths.map(({ year, month, lessons }): Item => {
     const name = formatMonth(new Date(year, month - 1))
@@ -81,7 +76,7 @@ const monthItems = computed(() =>
       actions: [
         {
           label: 'Create lessons',
-          run: () => props.change(() => createLessons(year, month)),
+          run: () => props.change(() => createLessonsForMonth(year, month)),
         },
       ],
     }

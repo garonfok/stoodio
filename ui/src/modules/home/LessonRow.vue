@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { IconArrowBackUp, IconMapPin, IconVideo } from '@tabler/icons-vue'
+import { IconArrowBackUp, IconVideo } from '@tabler/icons-vue'
 import { formatTime } from '../../lib/dates'
 import type { CancelReason, Lesson } from '../schedules/api'
 import CancelMenu from '../schedules/CancelMenu.vue'
+import LessonLocation from '../schedules/LessonLocation.vue'
 import { CANCEL_REASONS, isCancelled } from '../schedules/lessons'
 
 const props = defineProps<{
@@ -18,13 +19,6 @@ const props = defineProps<{
 defineEmits<{ cancel: [reason: CancelReason]; undo: [] }>()
 
 const online = computed(() => props.lesson.lesson_format === 'online')
-
-const location = computed(() => {
-  const { address } = props.lesson
-  if (online.value) return props.lesson.online_link ? 'Online' : 'Online, no link yet'
-  if (!address) return 'No address yet'
-  return [address.name, address.line_1].filter(Boolean).join(', ')
-})
 </script>
 
 <template>
@@ -40,10 +34,7 @@ const location = computed(() => {
       </div>
       <div class="meta">
         <span v-if="instrument">{{ instrument }}</span>
-        <span class="location">
-          <component :is="online ? IconVideo : IconMapPin" :size="15" :stroke="1.75" />
-          {{ location }}
-        </span>
+        <LessonLocation :lesson="lesson" />
       </div>
     </div>
 
@@ -109,7 +100,6 @@ time {
 
 .name,
 .meta,
-.location,
 .actions {
   display: flex;
   align-items: center;
@@ -134,28 +124,11 @@ h3 {
   color: var(--text-muted);
 }
 
-.badge {
-  padding: 1px 7px;
-  border-radius: var(--radius-sm);
-  background: #1c3a36;
-  color: #5cc4b6;
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .meta {
   flex-wrap: wrap;
   gap: 2px 14px;
   margin-top: 2px;
   color: var(--text-muted);
-}
-
-.location {
-  gap: 5px;
-}
-
-.location svg {
-  flex: none;
 }
 
 .actions {
@@ -165,14 +138,6 @@ h3 {
 
 .done {
   color: var(--text-muted);
-}
-
-.reason {
-  padding: 3px 8px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  font-size: 12px;
-  white-space: nowrap;
 }
 
 @media (max-width: 767px) {

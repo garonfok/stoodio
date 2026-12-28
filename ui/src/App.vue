@@ -6,6 +6,7 @@ import AppSidebar from './components/AppSidebar.vue'
 import PageHeader from './components/PageHeader.vue'
 import HomePage from './modules/home/HomePage.vue'
 import ReportsPage from './modules/reports/ReportsPage.vue'
+import LessonsPage from './modules/schedules/LessonsPage.vue'
 
 const active = ref('Home')
 const opened = ref(false)
@@ -45,6 +46,7 @@ function navigate(label: string) {
     </Drawer>
 
     <HomePage v-if="active === 'Home'" />
+    <LessonsPage v-else-if="active === 'Lessons'" />
     <ReportsPage v-else-if="active === 'Reports'" />
     <main v-else class="placeholder">
       <PageHeader :title="active" subtitle="This page isn't built yet." />

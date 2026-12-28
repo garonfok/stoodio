@@ -1,5 +1,6 @@
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { ref, shallowRef } from 'vue'
 import { addDays, startOfMonth, startOfWeek } from '../../lib/dates'
+import { useAutoRefresh } from '../../lib/useAutoRefresh'
 import {
   getReceivedCents,
   listBalances,
@@ -11,12 +12,11 @@ import {
   listLessonsMissingLocation,
   listMissingMonths,
 } from '../schedules/api'
-import { fullName, listStudents } from '../students/api'
+import { listStudents } from '../students/api'
+import { useStudentNames } from '../students/useStudentNames'
 
 /** How far ahead to look for the next teaching day. */
 const LOOKAHEAD_DAYS = 28
-
-const REFRESH_MS = 60_000
 
 async function fetchHome(now: Date) {
   const thisMonth = startOfMonth(now)
@@ -93,30 +93,9 @@ export function useHome() {
   }
 
   // The clock moves lessons to done, and the API charges for them
-  const refreshIfVisible = () => {
-    if (!document.hidden) void load()
-  }
-  let timer: number | undefined
-  onMounted(() => {
-    void load()
-    timer = window.setInterval(refreshIfVisible, REFRESH_MS)
-    document.addEventListener('visibilitychange', refreshIfVisible)
-  })
-  onUnmounted(() => {
-    window.clearInterval(timer)
-    document.removeEventListener('visibilitychange', refreshIfVisible)
-  })
+  useAutoRefresh(load)
 
-  const studentsById = computed(
-    () => new Map(data.value?.students.map((student) => [student.id, student])),
-  )
-  // Lessons and balances still have the ids of deleted students
-  const nameOf = (studentId: string) => {
-    const student = studentsById.value.get(studentId)
-    return student ? fullName(student) : 'Deleted student'
-  }
-  const instrumentOf = (studentId: string) =>
-    studentsById.value.get(studentId)?.instrument
+  const { nameOf, instrumentOf } = useStudentNames(() => data.value?.students)
 
   return { data, failed, saving, actionError, load, change, nameOf, instrumentOf }
 }

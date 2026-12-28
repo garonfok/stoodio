@@ -19,7 +19,11 @@ export const theme = {
         item: 'menu-item',
         itemLabel: 'menu-item-label',
         itemIndicator: 'menu-item-indicator',
+        divider: 'menu-divider',
       },
+    },
+    Popover: {
+      classNames: { dropdown: 'popover' },
     },
     Tooltip: {
       classNames: { tooltip: 'tooltip' },

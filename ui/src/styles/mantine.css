@@ -30,6 +30,7 @@
 
 /* Mantine sets the position of floating elements inline, but not that they float */
 .menu,
+.popover,
 .tooltip {
   position: absolute;
   border: 1px solid var(--border);
@@ -42,6 +43,16 @@
   max-height: 320px;
   padding: 4px;
   overflow-y: auto;
+  border-radius: var(--radius-md);
+}
+
+.menu-divider {
+  margin: 4px -4px;
+  border-top: 1px solid var(--border);
+}
+
+.popover {
+  padding: 6px;
   border-radius: var(--radius-md);
 }
 

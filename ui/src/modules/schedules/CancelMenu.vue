@@ -10,8 +10,12 @@ const props = defineProps<{
   /** A student can't be a no-show before the lesson starts. */
   started: boolean
   disabled: boolean
+  /** Whether to offer cancelling the student's later lessons as well. */
+  hasFuture?: boolean
+  /** Lines the menu up with the left of the button instead of the right. */
+  alignLeft?: boolean
 }>()
-defineEmits<{ cancel: [reason: CancelReason] }>()
+defineEmits<{ cancel: [reason: CancelReason]; cancelFuture: [] }>()
 
 const reasons = computed(() =>
   (Object.keys(CANCEL_REASONS) as CancelReason[]).filter(
@@ -21,7 +25,7 @@ const reasons = computed(() =>
 </script>
 
 <template>
-  <Menu position="bottom-end" :offset="4">
+  <Menu :position="alignLeft ? 'bottom-start' : 'bottom-end'" :offset="4">
     <Menu.Target>
       <button
         type="button"
@@ -38,6 +42,10 @@ const reasons = computed(() =>
       <Menu.Item v-for="reason in reasons" :key="reason" @click="$emit('cancel', reason)">
         {{ CANCEL_REASONS[reason] }}
       </Menu.Item>
+      <template v-if="hasFuture">
+        <Menu.Divider />
+        <Menu.Item @click="$emit('cancelFuture')">Cancel future lessons…</Menu.Item>
+      </template>
     </Menu.Dropdown>
   </Menu>
 </template>

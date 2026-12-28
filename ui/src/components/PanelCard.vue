@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ title: string; note?: string }>()
+defineProps<{ title: string; tag?: string; note?: string }>()
 </script>
 
 <template>
@@ -7,6 +7,7 @@ defineProps<{ title: string; note?: string }>()
     <div class="header">
       <div class="title">
         <h2>{{ title }}</h2>
+        <span v-if="tag" class="tag">{{ tag }}</span>
         <span v-if="note" class="note">{{ note }}</span>
       </div>
       <slot name="header" />
@@ -31,11 +32,17 @@ defineProps<{ title: string; note?: string }>()
 .title {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
   gap: 12px;
 }
 
+.tag {
+  color: var(--now-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
 .note {
+  margin-left: auto;
   color: var(--text-muted);
   font-size: 12px;
 }

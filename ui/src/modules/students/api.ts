@@ -10,7 +10,11 @@ export interface Student {
   created_at: string
 }
 
-export const listStudents = () => getJson<Student[]>('/students')
-
 export const fullName = (student: Student) =>
   [student.first_name, student.last_name].filter(Boolean).join(' ')
+
+/** In alphabetical order. */
+export async function listStudents() {
+  const students = await getJson<Student[]>('/students')
+  return students.sort((a, b) => fullName(a).localeCompare(fullName(b)))
+}
