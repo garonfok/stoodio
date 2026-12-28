@@ -48,7 +48,7 @@ export const theme = {
   primaryColor,
   primaryShade: 6,
   defaultRadius: 'md',
-  fontFamily: 'Inter, system-ui, sans-serif',
+  fontFamily: 'Poppins, system-ui, sans-serif',
 
   // The accents are pastel, so text on top of them has to be dark
   autoContrast: true,
