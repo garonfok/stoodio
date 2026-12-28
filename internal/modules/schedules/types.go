@@ -60,24 +60,27 @@ type Schedule struct {
 	Timezone          string    // IANA name, e.g. "America/Los_Angeles"
 	DurationMins      int32
 	Format            LessonFormat
+	StartsOn          *time.Time // nil means it has always run
+	StopsOn           *time.Time // the first day without a lesson; nil means it hasn't been stopped
 	DefaultOnlineLink *string
 	DefaultAddress    *Address
 }
 
 type Lesson struct {
-	ID            int64
-	ScheduleID    *int64
-	StudentID     uuid.UUID
-	ScheduledDate time.Time
-	Timezone      string // IANA name; says which day ScheduledDate falls on
-	DurationMins  int32
-	Status        LessonStatus
-	Notes         *string
-	Format        LessonFormat
-	OnlineLink    *string
-	Address       *Address
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	ID             int64
+	ScheduleID     *int64
+	StudentID      uuid.UUID
+	ScheduledDate  time.Time
+	OccurrenceDate *time.Time // the date its schedule put it on; nil if it wasn't created from one
+	Timezone       string     // IANA name; says which day ScheduledDate falls on
+	DurationMins   int32
+	Status         LessonStatus
+	Notes          *string
+	Format         LessonFormat
+	OnlineLink     *string
+	Address        *Address
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type CreateScheduleInput struct {
@@ -87,6 +90,7 @@ type CreateScheduleInput struct {
 	Timezone          string
 	DurationMins      *int32 // nil means 60
 	Format            LessonFormat
+	StartsOn          *time.Time // nil means now
 	DefaultOnlineLink *string
 	DefaultAddress    *Address
 }
@@ -98,6 +102,7 @@ type UpdateScheduleInput struct {
 	Timezone     optional.Optional[string]
 	DurationMins optional.Optional[int32]
 	Format       optional.Optional[LessonFormat]
+	StopsOn      optional.Optional[time.Time] // only set by CancelFutureLessons
 }
 
 type CreateLessonInput struct {
@@ -106,7 +111,6 @@ type CreateLessonInput struct {
 	ScheduledDate time.Time
 	Timezone      string
 	DurationMins  *int32 // nil means 60
-	Status        *LessonStatus
 	Notes         *string
 	Format        LessonFormat
 	OnlineLink    *string
@@ -158,6 +162,11 @@ type UpdateLessonInput struct {
 	Status        optional.Optional[LessonStatus] // only set by CompleteLesson, CancelLesson and so on
 	Notes         optional.Optional[string]
 	Format        optional.Optional[LessonFormat]
+	OnlineLink    optional.Optional[string]
+	Address       optional.Optional[Address]
+	// IncludeFuture makes the same changes to the lesson's weekly schedule, and
+	// to its lessons after this one. Notes are only for this lesson
+	IncludeFuture bool
 }
 
 // ---------------------------------------------------------------------------
@@ -184,6 +193,7 @@ type CreateScheduleRequest struct {
 	Timezone          string       `json:"timezone"`
 	DurationMins      *int32       `json:"duration_mins"`
 	Format            LessonFormat `json:"lesson_format"`
+	StartsOn          *string      `json:"starts_on"` // null means now
 	DefaultOnlineLink *string      `json:"default_online_link"`
 	DefaultAddress    *AddressBody `json:"default_address"`
 }
@@ -204,21 +214,22 @@ type ScheduleResponse struct {
 	Timezone          string       `json:"timezone"`
 	DurationMins      int32        `json:"duration_mins"`
 	Format            LessonFormat `json:"lesson_format"`
+	StartsOn          *string      `json:"starts_on"`
+	StopsOn           *string      `json:"stops_on"`
 	DefaultOnlineLink *string      `json:"default_online_link"`
 	DefaultAddress    *AddressBody `json:"default_address"`
 }
 
 type CreateLessonRequest struct {
-	ScheduleID    *int64        `json:"schedule_id"`
-	StudentID     uuid.UUID     `json:"student_id"`
-	ScheduledDate time.Time     `json:"scheduled_date"`
-	Timezone      string        `json:"timezone"`
-	DurationMins  *int32        `json:"duration_mins"`
-	Status        *LessonStatus `json:"status"`
-	Notes         *string       `json:"notes"`
-	Format        LessonFormat  `json:"lesson_format"`
-	OnlineLink    *string       `json:"online_link"`
-	Address       *AddressBody  `json:"address"`
+	ScheduleID    *int64       `json:"schedule_id"`
+	StudentID     uuid.UUID    `json:"student_id"`
+	ScheduledDate time.Time    `json:"scheduled_date"`
+	Timezone      string       `json:"timezone"`
+	DurationMins  *int32       `json:"duration_mins"`
+	Notes         *string      `json:"notes"`
+	Format        LessonFormat `json:"lesson_format"`
+	OnlineLink    *string      `json:"online_link"`
+	Address       *AddressBody `json:"address"`
 }
 
 type PatchLessonRequest struct {
@@ -226,6 +237,9 @@ type PatchLessonRequest struct {
 	DurationMins  optional.Optional[int32]        `json:"duration_mins"`
 	Format        optional.Optional[LessonFormat] `json:"lesson_format"`
 	Notes         optional.Optional[string]       `json:"notes"` // null clears them
+	OnlineLink    optional.Optional[string]       `json:"online_link"`
+	Address       optional.Optional[AddressBody]  `json:"address"`
+	IncludeFuture bool                            `json:"include_future"` // also change the weekly lessons after it
 }
 
 type LessonResponse struct {

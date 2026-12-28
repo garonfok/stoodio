@@ -26,6 +26,7 @@ func (r CreateScheduleRequest) Validate() error {
 		checkTimezone(r.Timezone),
 		checkIfSent(r.DurationMins, checkDuration),
 		checkLessonFormat(r.Format),
+		checkIfSent(r.StartsOn, checkStartsOn),
 		checkLink("default_online_link", r.DefaultOnlineLink),
 		checkIfSent(r.DefaultAddress, AddressBody.Validate),
 	)
@@ -50,7 +51,6 @@ func (r CreateLessonRequest) Validate() error {
 		checkScheduledDate(r.ScheduledDate),
 		checkTimezone(r.Timezone),
 		checkIfSent(r.DurationMins, checkDuration),
-		checkIfSent(r.Status, checkLessonStatus),
 		checkLessonFormat(r.Format),
 		checkLink("online_link", r.OnlineLink),
 		checkIfSent(r.Address, AddressBody.Validate),
@@ -58,7 +58,7 @@ func (r CreateLessonRequest) Validate() error {
 }
 
 func (r PatchLessonRequest) Validate() error {
-	if r == (PatchLessonRequest{}) {
+	if r == (PatchLessonRequest{}) || r == (PatchLessonRequest{IncludeFuture: true}) {
 		return errNoFields
 	}
 	return cmp.Or(
@@ -66,6 +66,8 @@ func (r PatchLessonRequest) Validate() error {
 		r.DurationMins.Check(checkDuration),
 		r.Format.Check(checkLessonFormat),
 		checkIfSent(r.Notes.Value, checkNotes),
+		r.OnlineLink.Check(func(link string) error { return checkLink("online_link", &link) }),
+		r.Address.Check(AddressBody.Validate),
 	)
 }
 
@@ -133,6 +135,13 @@ func checkStartTime(startTime string) error {
 	return nil
 }
 
+func checkStartsOn(date string) error {
+	if _, err := time.Parse(time.DateOnly, date); err != nil {
+		return errors.New("starts_on must look like 2027-01-06")
+	}
+	return nil
+}
+
 func checkScheduledDate(date time.Time) error {
 	if date.IsZero() {
 		return errors.New("scheduled_date is required")
@@ -160,15 +169,6 @@ func checkLessonFormat(format LessonFormat) error {
 		return nil
 	default:
 		return fmt.Errorf("unknown lesson format: %q", format)
-	}
-}
-
-func checkLessonStatus(status LessonStatus) error {
-	switch status {
-	case LSScheduled, LSCompleted, LSCancelledByStudent, LSCancelledByTeacher, LSNoShow:
-		return nil
-	default:
-		return fmt.Errorf("unknown lesson status: %q", status)
 	}
 }
 

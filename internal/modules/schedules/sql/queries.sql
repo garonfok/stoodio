@@ -7,7 +7,8 @@ INSERT INTO
     start_time,
     timezone,
     duration_mins,
-    lesson_format
+    lesson_format,
+    starts_on
   )
 VALUES
   (
@@ -16,7 +17,8 @@ VALUES
     sqlc.arg (start_time),
     sqlc.arg (timezone),
     COALESCE(sqlc.narg (duration_mins)::INT, 60),
-    sqlc.arg (lesson_format)
+    sqlc.arg (lesson_format),
+    sqlc.narg (starts_on)
   )
 RETURNING
   id;
@@ -71,7 +73,6 @@ INSERT INTO
     scheduled_date,
     timezone,
     duration_mins,
-    status,
     notes,
     lesson_format
   )
@@ -82,10 +83,6 @@ VALUES
     sqlc.arg (scheduled_date),
     sqlc.arg (timezone),
     COALESCE(sqlc.narg (duration_mins)::INT, 60),
-    COALESCE(
-      sqlc.narg (status)::schedules.lesson_status,
-      'scheduled'
-    ),
     sqlc.narg (notes),
     sqlc.arg (lesson_format)
   )
@@ -178,6 +175,7 @@ FROM
   schedules.lesson_occurrences
 WHERE
   id = sqlc.arg (id)
+  AND deleted_at IS NULL
 FOR UPDATE;
 
 -- name: GetUpcomingLesson :one
@@ -285,7 +283,7 @@ FOR UPDATE;
 
 -- name: ListGeneratedLessons :many
 -- Retrieves and locks the lessons generated from a schedule for a given date
--- onwards
+-- onwards, including deleted ones
 SELECT
   *
 FROM
@@ -323,8 +321,8 @@ ORDER BY
   scheduled_date ASC;
 
 -- name: ListGeneratedSlots :many
--- Retrieves the dates that already have a lesson from a schedule, from a given
--- date onwards
+-- Retrieves the dates that already have a lesson from a schedule, or had one that
+-- was deleted, from a given date onwards
 SELECT
   schedule_id::BIGINT AS schedule_id,
   occurrence_date::DATE AS occurrence_date
@@ -342,7 +340,8 @@ SET
   start_time = COALESCE(sqlc.narg (start_time), start_time),
   timezone = COALESCE(sqlc.narg (timezone), timezone),
   duration_mins = COALESCE(sqlc.narg (duration_mins), duration_mins),
-  lesson_format = COALESCE(sqlc.narg (lesson_format), lesson_format)
+  lesson_format = COALESCE(sqlc.narg (lesson_format), lesson_format),
+  stops_on = COALESCE(sqlc.narg (stops_on), stops_on)
 WHERE
   id = sqlc.arg (id);
 
@@ -371,7 +370,8 @@ SET
 WHERE
   student_id = sqlc.arg (student_id)
   AND scheduled_date >= sqlc.arg (starts_from)
-  AND status = sqlc.arg (from_status)::schedules.lesson_status;
+  AND status = sqlc.arg (from_status)::schedules.lesson_status
+  AND deleted_at IS NULL;
 
 -- name: UpdateLessonStatusBySchedule :execrows
 -- Changes the status of a schedule's lessons from a given time onwards, for
@@ -382,7 +382,8 @@ SET
 WHERE
   schedule_id = sqlc.arg (schedule_id)::BIGINT
   AND scheduled_date >= sqlc.arg (starts_from)
-  AND status = sqlc.arg (from_status)::schedules.lesson_status;
+  AND status = sqlc.arg (from_status)::schedules.lesson_status
+  AND deleted_at IS NULL;
 
 -- name: UpdateGeneratedLesson :exec
 -- Moves a generated lesson to a new slot, time, timezone, length and format
@@ -401,5 +402,17 @@ WHERE
 DELETE FROM schedules.lesson_schedules
 WHERE
   id = sqlc.arg (id)
+RETURNING
+  id;
+
+-- name: DeleteLesson :one
+-- Marks a lesson as deleted. The row stays, so its schedule doesn't create the
+-- lesson again
+UPDATE schedules.lesson_occurrences
+SET
+  deleted_at = CURRENT_TIMESTAMP
+WHERE
+  id = sqlc.arg (id)
+  AND deleted_at IS NULL
 RETURNING
   id;

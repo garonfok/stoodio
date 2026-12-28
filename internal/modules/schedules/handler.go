@@ -26,10 +26,11 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error, 
 		http.Error(w, err.Error(), http.StatusNotFound)
 
 	case errors.Is(err, ErrLessonNotScheduled), errors.Is(err, ErrLessonAlreadyScheduled), errors.Is(err, ErrLessonAlreadyCancelled),
-		errors.Is(err, ErrLessonNotStarted), errors.Is(err, ErrNoBillingProfile):
+		errors.Is(err, ErrLessonNotStarted), errors.Is(err, ErrLessonNotWeekly), errors.Is(err, ErrNoBillingProfile):
 		http.Error(w, err.Error(), http.StatusConflict)
 
-	case errors.Is(err, ErrScheduleStudentMismatch), errors.Is(err, ErrInvalidDateRange), errors.Is(err, ErrInvalidMonth):
+	case errors.Is(err, ErrScheduleStudentMismatch), errors.Is(err, ErrInvalidDateRange), errors.Is(err, ErrInvalidMonth),
+		errors.Is(err, ErrLessonInPast), errors.Is(err, ErrMovedTooFar):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 
 	default:
@@ -56,6 +57,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /lessons/missing-months", h.handleListMissingMonths)
 	mux.HandleFunc("GET /lessons/{id}", h.handleGetLesson)
 	mux.HandleFunc("PATCH /lessons/{id}", h.handlePatchLesson)
+	mux.HandleFunc("DELETE /lessons/{id}", h.handleDeleteLesson)
 	mux.HandleFunc("PUT /lessons/{id}/link", h.handleSetLessonLink)
 	mux.HandleFunc("PUT /lessons/{id}/address", h.handleSetLessonAddress)
 	mux.HandleFunc("POST /lessons/{id}/complete", h.handleCompleteLesson)
@@ -76,6 +78,11 @@ func (h *Handler) handleCreateSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	startTime, _ := time.Parse("15:04", body.StartTime) // Validate already checked it
+	var startsOn *time.Time
+	if body.StartsOn != nil {
+		parsed, _ := time.Parse(time.DateOnly, *body.StartsOn) // Validate already checked it
+		startsOn = &parsed
+	}
 
 	schedule, err := h.service.CreateSchedule(r.Context(), CreateScheduleInput{
 		StudentID:         body.StudentID,
@@ -84,6 +91,7 @@ func (h *Handler) handleCreateSchedule(w http.ResponseWriter, r *http.Request) {
 		Timezone:          body.Timezone,
 		DurationMins:      body.DurationMins,
 		Format:            body.Format,
+		StartsOn:          startsOn,
 		DefaultOnlineLink: body.DefaultOnlineLink,
 		DefaultAddress:    (*Address)(body.DefaultAddress),
 	})
@@ -198,7 +206,6 @@ func (h *Handler) handleCreateLesson(w http.ResponseWriter, r *http.Request) {
 		ScheduledDate: body.ScheduledDate,
 		Timezone:      body.Timezone,
 		DurationMins:  body.DurationMins,
-		Status:        body.Status,
 		Notes:         body.Notes,
 		Format:        body.Format,
 		OnlineLink:    body.OnlineLink,
@@ -300,12 +307,28 @@ func (h *Handler) handlePatchLesson(w http.ResponseWriter, r *http.Request) {
 		DurationMins:  body.DurationMins,
 		Format:        body.Format,
 		Notes:         body.Notes,
+		OnlineLink:    body.OnlineLink,
+		Address:       optional.Optional[Address]{IsSet: body.Address.IsSet, Value: (*Address)(body.Address.Value)},
+		IncludeFuture: body.IncludeFuture,
 	})
 	if err != nil {
 		h.writeError(w, r, err, "Failed to update lesson")
 		return
 	}
 	httpx.WriteJSON(w, r, http.StatusOK, toLessonResponse(lesson))
+}
+
+func (h *Handler) handleDeleteLesson(w http.ResponseWriter, r *http.Request) {
+	id, ok := httpx.ReadID(w, r, "id", "lesson")
+	if !ok {
+		return
+	}
+
+	if err := h.service.DeleteLesson(r.Context(), id); err != nil {
+		h.writeError(w, r, err, "Failed to delete lesson")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) handleCompleteLesson(w http.ResponseWriter, r *http.Request) {
@@ -463,6 +486,8 @@ func toScheduleResponse(schedule Schedule) ScheduleResponse {
 		Timezone:          schedule.Timezone,
 		DurationMins:      schedule.DurationMins,
 		Format:            schedule.Format,
+		StartsOn:          formatDate(schedule.StartsOn),
+		StopsOn:           formatDate(schedule.StopsOn),
 		DefaultOnlineLink: schedule.DefaultOnlineLink,
 		DefaultAddress:    (*AddressBody)(schedule.DefaultAddress),
 	}
@@ -484,6 +509,14 @@ func toLessonResponse(lesson Lesson) LessonResponse {
 		CreatedAt:     lesson.CreatedAt,
 		UpdatedAt:     lesson.UpdatedAt,
 	}
+}
+
+func formatDate(date *time.Time) *string {
+	if date == nil {
+		return nil
+	}
+	formatted := date.Format(time.DateOnly)
+	return &formatted
 }
 
 func toMissingMonthResponse(month MissingMonth) MissingMonthResponse {

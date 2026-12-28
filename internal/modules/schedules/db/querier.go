@@ -19,6 +19,9 @@ type Querier interface {
 	CreateLesson(ctx context.Context, arg CreateLessonParams) (int64, error)
 	// Inserts a new schedule and returns its id
 	CreateSchedule(ctx context.Context, arg CreateScheduleParams) (int64, error)
+	// Marks a lesson as deleted. The row stays, so its schedule doesn't create the
+	// lesson again
+	DeleteLesson(ctx context.Context, id int64) (int64, error)
 	// Removes a schedule from the database
 	DeleteSchedule(ctx context.Context, id int64) (int64, error)
 	// Retrieves a lesson by its id with its online link and address
@@ -30,10 +33,10 @@ type Querier interface {
 	// Retrieves a student's next scheduled lesson after a given time
 	GetUpcomingLessonByStudent(ctx context.Context, arg GetUpcomingLessonByStudentParams) (SchedulesLessonDetail, error)
 	// Retrieves and locks the lessons generated from a schedule for a given date
-	// onwards
+	// onwards, including deleted ones
 	ListGeneratedLessons(ctx context.Context, arg ListGeneratedLessonsParams) ([]SchedulesLessonOccurrence, error)
-	// Retrieves the dates that already have a lesson from a schedule, from a given
-	// date onwards
+	// Retrieves the dates that already have a lesson from a schedule, or had one that
+	// was deleted, from a given date onwards
 	ListGeneratedSlots(ctx context.Context, firstDate time.Time) ([]ListGeneratedSlotsRow, error)
 	// Retrieves all lessons happening between two timestamps
 	ListLessonsBetween(ctx context.Context, arg ListLessonsBetweenParams) ([]SchedulesLessonDetail, error)

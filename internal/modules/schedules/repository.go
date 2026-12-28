@@ -35,6 +35,7 @@ type Repository interface {
 	ListLessonsBySchedule(ctx context.Context, scheduleId int64, startsFrom time.Time, status LessonStatus) ([]Lesson, error)
 	ListScheduledLessonsBefore(ctx context.Context, startsBefore time.Time) ([]Lesson, error)
 	LockLesson(ctx context.Context, id int64) (LessonStatus, error)
+	DeleteLesson(ctx context.Context, id int64) error
 	UpdateLesson(ctx context.Context, input UpdateLessonInput) error
 	UpdateLessonStatusBySchedule(ctx context.Context, scheduleId int64, startsFrom time.Time, from LessonStatus, to LessonStatus) (int, error)
 	UpdateLessonStatusByStudent(ctx context.Context, studentId uuid.UUID, startsFrom time.Time, from LessonStatus, to LessonStatus) (int, error)
@@ -75,6 +76,7 @@ func (r *repository) CreateSchedule(ctx context.Context, input CreateScheduleInp
 		Timezone:     input.Timezone,
 		DurationMins: input.DurationMins,
 		LessonFormat: schedules.SchedulesLessonFormat(input.Format),
+		StartsOn:     input.StartsOn,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("failed to create schedule: %w", err)
@@ -116,6 +118,7 @@ func (r *repository) UpdateSchedule(ctx context.Context, input UpdateScheduleInp
 		Timezone:     input.Timezone.Value,
 		DurationMins: input.DurationMins.Value,
 		LessonFormat: (*schedules.SchedulesLessonFormat)(input.Format.Value),
+		StopsOn:      input.StopsOn.Value,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to update schedule: %w", err)
@@ -160,7 +163,6 @@ func (r *repository) CreateLesson(ctx context.Context, input CreateLessonInput) 
 		ScheduledDate: input.ScheduledDate,
 		Timezone:      input.Timezone,
 		DurationMins:  input.DurationMins,
-		Status:        (*schedules.SchedulesLessonStatus)(input.Status),
 		Notes:         input.Notes,
 		LessonFormat:  schedules.SchedulesLessonFormat(input.Format),
 	})
@@ -241,7 +243,14 @@ func (r *repository) LockLesson(ctx context.Context, id int64) (LessonStatus, er
 	return LessonStatus(status), database.MapNotFound(err, ErrLessonNotFound, "failed to lock lesson")
 }
 
-// UpdateLesson does nothing if the lesson doesn't exist, so lock it first
+// DeleteLesson keeps the lesson's row, but nothing else returns it anymore
+func (r *repository) DeleteLesson(ctx context.Context, id int64) error {
+	_, err := r.q(ctx).DeleteLesson(ctx, id)
+	return database.MapNotFound(err, ErrLessonNotFound, "failed to delete lesson")
+}
+
+// UpdateLesson doesn't save the link or address; they have their own methods. It
+// does nothing if the lesson doesn't exist, so lock it first
 func (r *repository) UpdateLesson(ctx context.Context, input UpdateLessonInput) error {
 	err := r.q(ctx).UpdateLesson(ctx, schedules.UpdateLessonParams{
 		ID:            input.ID,
@@ -332,7 +341,8 @@ func (r *repository) CreateGeneratedLesson(ctx context.Context, input CreateGene
 	return id, true, nil
 }
 
-// ListGeneratedLessons also locks the lessons, so call it inside a unit of work
+// ListGeneratedLessons includes deleted lessons. It also locks the lessons, so
+// call it inside a unit of work
 func (r *repository) ListGeneratedLessons(ctx context.Context, scheduleId int64, firstDate time.Time) ([]GeneratedLesson, error) {
 	records, err := r.q(ctx).ListGeneratedLessons(ctx, schedules.ListGeneratedLessonsParams{
 		ScheduleID: scheduleId,
@@ -345,7 +355,7 @@ func (r *repository) ListGeneratedLessons(ctx context.Context, scheduleId int64,
 }
 
 // ListGeneratedSlots lists every schedule's dates that already have a lesson,
-// whatever its status
+// whatever its status and even if it was deleted
 func (r *repository) ListGeneratedSlots(ctx context.Context, firstDate time.Time) ([]GeneratedSlot, error) {
 	records, err := r.q(ctx).ListGeneratedSlots(ctx, firstDate)
 	if err != nil {
@@ -384,6 +394,8 @@ func toSchedule(record schedules.GetScheduleRow) Schedule {
 		Timezone:          record.Timezone,
 		DurationMins:      record.DurationMins,
 		Format:            LessonFormat(record.LessonFormat),
+		StartsOn:          record.StartsOn,
+		StopsOn:           record.StopsOn,
 		DefaultOnlineLink: record.DefaultOnlineLink,
 		DefaultAddress: toAddress(
 			record.AddressName, record.AddressLine1, record.AddressLine2,
@@ -394,16 +406,17 @@ func toSchedule(record schedules.GetScheduleRow) Schedule {
 
 func toLesson(record schedules.SchedulesLessonDetail) Lesson {
 	return Lesson{
-		ID:            record.ID,
-		ScheduleID:    record.ScheduleID,
-		StudentID:     record.StudentID,
-		ScheduledDate: record.ScheduledDate,
-		Timezone:      record.Timezone,
-		DurationMins:  record.DurationMins,
-		Status:        LessonStatus(record.Status),
-		Notes:         record.Notes,
-		Format:        LessonFormat(record.LessonFormat),
-		OnlineLink:    record.OnlineLink,
+		ID:             record.ID,
+		ScheduleID:     record.ScheduleID,
+		StudentID:      record.StudentID,
+		ScheduledDate:  record.ScheduledDate,
+		OccurrenceDate: record.OccurrenceDate,
+		Timezone:       record.Timezone,
+		DurationMins:   record.DurationMins,
+		Status:         LessonStatus(record.Status),
+		Notes:          record.Notes,
+		Format:         LessonFormat(record.LessonFormat),
+		OnlineLink:     record.OnlineLink,
 		Address: toAddress(
 			record.AddressName, record.AddressLine1, record.AddressLine2,
 			record.AddressLocality, record.AddressAdminArea, record.AddressPostalCode,

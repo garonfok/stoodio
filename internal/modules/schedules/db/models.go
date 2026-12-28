@@ -151,6 +151,7 @@ type SchedulesLessonDetail struct {
 	ScheduleID        *int64                `json:"schedule_id"`
 	StudentID         uuid.UUID             `json:"student_id"`
 	ScheduledDate     time.Time             `json:"scheduled_date"`
+	OccurrenceDate    *time.Time            `json:"occurrence_date"`
 	Timezone          string                `json:"timezone"`
 	DurationMins      int32                 `json:"duration_mins"`
 	Status            SchedulesLessonStatus `json:"status"`
@@ -180,4 +181,5 @@ type SchedulesLessonOccurrence struct {
 	OccurrenceDate *time.Time            `json:"occurrence_date"`
 	Timezone       string                `json:"timezone"`
 	DurationMins   int32                 `json:"duration_mins"`
+	DeletedAt      *time.Time            `json:"deleted_at"`
 }
