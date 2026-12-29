@@ -5,6 +5,7 @@ import { IconCalendarPlus, IconPlus } from '@tabler/icons-vue'
 import PageHeader from '../../components/PageHeader.vue'
 import { formatMonth, isSameDay, startOfWeek } from '../../lib/dates'
 import { plural } from '../../lib/format'
+import { studioNow } from '../../lib/timeZone'
 import { createLessonsForMonth, type Lesson } from './api'
 import LessonForm, { type SavedLesson } from './LessonForm.vue'
 import LessonPanel from './LessonPanel.vue'
@@ -48,7 +49,7 @@ const isPhone = useMediaQuery('(max-width: 767px)', false, query)
 /** There's no room next to an open lesson, so it takes over the page. */
 const isNarrow = useMediaQuery('(max-width: 1099px)', false, query)
 
-const now = computed(() => data.value?.now ?? new Date())
+const now = computed(() => data.value?.now ?? studioNow())
 const students = computed(() => data.value?.students ?? [])
 
 /** Includes the days around a month. */
@@ -96,7 +97,7 @@ const toggle = (lesson: Lesson) =>
 const adding = ref<Date>()
 
 function addAtNextHour() {
-  const start = new Date()
+  const start = studioNow()
   start.setHours(start.getHours() + 1, 0, 0, 0)
   adding.value = start
 }

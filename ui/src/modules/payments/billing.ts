@@ -81,10 +81,15 @@ export function toMethodInput(method: Method | '', saved?: PaymentMethod) {
   }
 }
 
-export function toBillingInput(billing?: Billing): BillingInput {
+/** Fills in the default rate if billing isn't set up yet. */
+export function toBillingInput(
+  billing: Billing | undefined,
+  defaultRateCents: number | null,
+): BillingInput {
   const preferred = billing && preferredMethod(billing)
+  const rateCents = billing?.profile.default_rate_cents ?? defaultRateCents
   return {
-    rate: billing ? billing.profile.default_rate_cents / 100 : '',
+    rate: rateCents === null ? '' : rateCents / 100,
     ...toMethodInput(preferred?.method ?? '', preferred),
   }
 }

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import DateField from '../../components/DateField.vue'
 import FormDialog from '../../components/FormDialog.vue'
 import { formatCents } from '../../lib/format'
+import { toApiTime } from '../../lib/timeZone'
 import { describeOutcome, type Account } from './accounts'
 import { updatePayment, type Payment, type PaymentStatus } from './api'
 import { describePayment, isRequest, statusName } from './entries'
@@ -51,7 +52,7 @@ async function save() {
   if (receivedAt === null) return false
   result = await updatePayment(props.payment.id, {
     status: props.outcome,
-    ...(receivedAt && { received_at: receivedAt.toISOString() }),
+    ...(receivedAt && { received_at: toApiTime(receivedAt) }),
   })
 }
 </script>

@@ -7,6 +7,7 @@ import {
   IconTrash,
 } from '@tabler/icons-vue'
 import NotesForm from '../../components/NotesForm.vue'
+import { studioNow } from '../../lib/timeZone'
 import AccountCard from '../payments/AccountCard.vue'
 import { toAccount } from '../payments/accounts'
 import BillingDialog from '../payments/BillingDialog.vue'
@@ -82,7 +83,7 @@ async function saveNotes(notes: string | null) {
 
 /** Where to start when adding a lesson. */
 function nextHour() {
-  const start = new Date()
+  const start = studioNow()
   start.setHours(start.getHours() + 1, 0, 0, 0)
   return start
 }

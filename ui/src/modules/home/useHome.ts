@@ -1,4 +1,5 @@
 import { addDays, startOfMonth, startOfWeek } from '../../lib/dates'
+import { studioNow } from '../../lib/timeZone'
 import { useLoader } from '../../lib/useLoader'
 import {
   getReceivedCents,
@@ -18,7 +19,7 @@ import { useStudentNames } from '../students/useStudentNames'
 const LOOKAHEAD_DAYS = 28
 
 async function fetchHome() {
-  const now = new Date()
+  const now = studioNow()
   const thisMonth = startOfMonth(now)
   const [
     students,

@@ -3,8 +3,9 @@ import { computed } from 'vue'
 import PageHeader from '../../components/PageHeader.vue'
 import { addDays, formatDate, formatDay, isSameDay, startOfWeek } from '../../lib/dates'
 import { plural } from '../../lib/format'
+import { studioNow } from '../../lib/timeZone'
 import { cancelLesson, reopenLesson, type Lesson } from '../schedules/api'
-import { countLessons, isCancelled } from '../schedules/lessons'
+import { countLessons, isCancelled, startOf } from '../schedules/lessons'
 import AttentionCard from './AttentionCard.vue'
 import LessonsCard from './LessonsCard.vue'
 import MoneyCard from './MoneyCard.vue'
@@ -14,10 +15,10 @@ import WeekCard from './WeekCard.vue'
 const { data, failed, saving, actionError, load, change, nameOf, instrumentOf } =
   useHome()
 
-const today = computed(() => data.value?.now ?? new Date())
+const today = computed(() => data.value?.now ?? studioNow())
 
 const lessonsOn = (day: Date) =>
-  data.value?.lessons.filter((l) => isSameDay(new Date(l.scheduled_date), day)) ?? []
+  data.value?.lessons.filter((l) => isSameDay(startOf(l), day)) ?? []
 
 const todaysLessons = computed(() => lessonsOn(today.value))
 
@@ -41,11 +42,11 @@ const agenda = computed(() => {
 
   const tomorrow = addDays(today.value, 1)
   const next = data.value?.lessons.find(
-    (l) => new Date(l.scheduled_date) >= tomorrow && !isCancelled(l),
+    (l) => startOf(l) >= tomorrow && !isCancelled(l),
   )
   if (!next) return { title: 'Next up', note: '', lessons: [] }
 
-  const day = new Date(next.scheduled_date)
+  const day = startOf(next)
   const lessons = lessonsOn(day)
   return {
     title: `Next up: ${formatDay(day)}`,
@@ -57,7 +58,7 @@ const agenda = computed(() => {
 const week = computed(() => {
   const start = startOfWeek(today.value)
   const end = addDays(start, 7)
-  const inWeek = (l: Lesson) => new Date(l.scheduled_date) < end
+  const inWeek = (l: Lesson) => startOf(l) < end
   return {
     label: `${formatDate(start)} to ${formatDate(addDays(end, -1))}`,
     // The list starts on Monday, so there's nothing earlier to leave out

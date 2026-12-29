@@ -1,4 +1,5 @@
 import { getJson, send, sendJson } from '../../lib/http'
+import { toApiTime } from '../../lib/timeZone'
 
 export type LessonStatus =
   | 'scheduled'
@@ -97,8 +98,8 @@ export interface MissingMonth {
 /** Includes startsAt but not endsAt. */
 export const listLessons = (startsAt: Date, endsAt: Date) =>
   getJson<Lesson[]>('/lessons', {
-    starts_at: startsAt.toISOString(),
-    ends_at: endsAt.toISOString(),
+    starts_at: toApiTime(startsAt),
+    ends_at: toApiTime(endsAt),
   })
 
 export const listLessonsMissingLocation = () =>

@@ -9,6 +9,7 @@ import {
   IconPencil,
 } from '@tabler/icons-vue'
 import { formatShortDay, withYear } from '../../lib/dates'
+import { parseApiTime } from '../../lib/timeZone'
 import type { Account } from './accounts'
 import type { Payment } from './api'
 import DeletePaymentDialog from './DeletePaymentDialog.vue'
@@ -26,7 +27,7 @@ const emit = defineEmits<{
 }>()
 
 const dayOf = (time: string) => {
-  const date = new Date(time)
+  const date = parseApiTime(time)
   return withYear(formatShortDay(date), date, props.now)
 }
 

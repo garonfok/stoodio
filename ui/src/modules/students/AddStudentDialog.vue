@@ -11,6 +11,7 @@ import { computed, ref } from 'vue'
 import { IconX } from '@tabler/icons-vue'
 import FormDialog from '../../components/FormDialog.vue'
 import { addDays, formatLongWeekday, parseDateInput } from '../../lib/dates'
+import { studioNow } from '../../lib/timeZone'
 import { saveBilling, toBillingInput } from '../payments/billing'
 import BillingFields from '../payments/BillingFields.vue'
 import { addLesson } from '../schedules/addLesson'
@@ -18,12 +19,15 @@ import { toAddress, toAddressInput } from '../schedules/address'
 import AddressFields from '../schedules/AddressFields.vue'
 import LessonTimeFields from '../schedules/LessonTimeFields.vue'
 import { useLessonTime } from '../schedules/useLessonTime'
+import { useSettings } from '../settings/useSettings'
 import { addParent, createStudent } from './api'
 import ContactFields from './ContactFields.vue'
 import { toContact, toContactInput, toStudentFields, toStudentInput } from './forms'
 import StudentFields from './StudentFields.vue'
 
 const emit = defineEmits<{ close: []; saved: [added: AddedStudent] }>()
+
+const settings = useSettings()
 
 const student = ref(toStudentInput())
 
@@ -36,13 +40,16 @@ const addAnother = () =>
   })
 
 const hasLesson = ref(true)
-const nextWeek = addDays(new Date(), 7)
+const nextWeek = addDays(studioNow(), 7)
 nextWeek.setHours(16)
-const { date, time, duration, dateError, timeError, readStart } = useLessonTime(nextWeek)
+const { date, time, duration, dateError, timeError, readStart } = useLessonTime(
+  nextWeek,
+  settings.default_duration_mins,
+)
 const weekly = ref(true)
 const online = ref(false)
 const link = ref('')
-const address = ref(toAddressInput(null))
+const address = ref(toAddressInput(settings.studio_address))
 
 const weeklyLabel = computed(() => {
   const day = parseDateInput(date.value)
@@ -50,7 +57,7 @@ const weeklyLabel = computed(() => {
 })
 
 const hasBilling = ref(true)
-const billing = ref(toBillingInput())
+const billing = ref(toBillingInput(undefined, settings.default_rate_cents))
 
 let added: AddedStudent
 

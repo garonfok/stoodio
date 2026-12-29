@@ -10,6 +10,7 @@ import {
 import PanelCard from '../../components/PanelCard.vue'
 import { formatDate, formatMonth, formatShortDay, formatTime } from '../../lib/dates'
 import { formatCents, plural } from '../../lib/format'
+import { parseApiTime } from '../../lib/timeZone'
 import { toAccount } from '../payments/accounts'
 import type { Payment } from '../payments/api'
 import { METHODS } from '../payments/billing'
@@ -18,6 +19,7 @@ import { describePayment, isRequest, statusName } from '../payments/entries'
 import SettlePaymentDialog from '../payments/SettlePaymentDialog.vue'
 import { createLessonsForMonth, type Lesson } from '../schedules/api'
 import LessonLocationDialog from '../schedules/LessonLocationDialog.vue'
+import { startOf } from '../schedules/lessons'
 import type { HomeData } from './useHome'
 
 const props = defineProps<{
@@ -87,7 +89,7 @@ const monthItems = computed(() =>
 const locationItems = computed(() =>
   props.data.missingLocations.map((lesson): Item => {
     const online = lesson.lesson_format === 'online'
-    const date = new Date(lesson.scheduled_date)
+    const date = startOf(lesson)
     const missing = online ? 'link' : 'address'
     return {
       key: `location-${lesson.id}`,
@@ -112,7 +114,7 @@ const paymentItems = computed(() =>
     const name = props.nameOf(payment.student_id)
     const amount = formatCents(payment.amount_cents)
     const verb = isRequest(payment) ? 'sent' : 'received'
-    const date = formatDate(new Date(payment.received_at))
+    const date = formatDate(parseApiTime(payment.received_at))
     return {
       key: `payment-${payment.id}`,
       icon: IconChecks,

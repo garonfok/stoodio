@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import PanelCard from '../../components/PanelCard.vue'
 import { formatShortDay, withYear } from '../../lib/dates'
 import { formatCents } from '../../lib/format'
+import { parseApiTime } from '../../lib/timeZone'
 import type { Account } from './accounts'
 import type { Payment } from './api'
 import { describePayment, isRequest, statusName } from './entries'
@@ -23,7 +24,7 @@ const totalCents = computed(() =>
 const settling = ref<{ payment: Payment; outcome: 'cleared' | 'bounced' }>()
 
 function describe(payment: Payment) {
-  const date = new Date(payment.received_at)
+  const date = parseApiTime(payment.received_at)
   const verb = isRequest(payment) ? 'sent' : 'received'
   const day = withYear(formatShortDay(date), date, props.now)
   return `${describePayment(payment)}, ${verb} ${day}`

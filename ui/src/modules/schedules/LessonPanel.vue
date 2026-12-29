@@ -12,7 +12,7 @@ import {
   IconX,
 } from '@tabler/icons-vue'
 import NotesForm from '../../components/NotesForm.vue'
-import { formatDay, formatShortDay, formatTime, toTimeInput } from '../../lib/dates'
+import { formatDay, formatShortDay, formatTime } from '../../lib/dates'
 import type { Student } from '../students/api'
 import { addressRest, addressTitle, mapsUrl, shortLink } from './address'
 import {
@@ -21,7 +21,6 @@ import {
   listStudentSchedules,
   reopenLesson,
   updateLesson,
-  type DayOfWeek,
   type Lesson,
   type Schedule,
 } from './api'
@@ -38,6 +37,7 @@ import {
   startOf,
   upcomingFrom,
 } from './lessons'
+import { describeWeekly, weeklyTimes } from './weekly'
 
 const props = defineProps<{
   lesson: Lesson
@@ -54,17 +54,6 @@ const emit = defineEmits<{
   saved: [lesson: SavedLesson]
   deleted: []
 }>()
-
-const DAYS: Record<DayOfWeek, string> = {
-  sun: 'Sundays',
-  mon: 'Mondays',
-  tue: 'Tuesdays',
-  wed: 'Wednesdays',
-  thu: 'Thursdays',
-  fri: 'Fridays',
-  sat: 'Saturdays',
-}
-const DAY_KEYS = Object.keys(DAYS) as DayOfWeek[]
 
 const NOTES_SHOWN = 2
 
@@ -106,14 +95,10 @@ const online = computed(() => props.lesson.lesson_format === 'online')
 const repeats = computed(() => {
   if (props.lesson.schedule_id === null) return 'One-time lesson'
   const schedule = loaded.value?.schedules.find((s) => s.id === props.lesson.schedule_id)
-  const isUsual =
-    !schedule ||
-    (schedule.day_of_week === DAY_KEYS[start.value.getDay()] &&
-      schedule.start_time === toTimeInput(start.value))
   // The schedule may have changed since an old lesson
-  if (isUsual || done.value || isCancelled(props.lesson)) return 'Every week'
-  const time = formatTime(new Date(`2026-01-01T${schedule.start_time}`))
-  return `Usually ${DAYS[schedule.day_of_week]} at ${time}`
+  if (!schedule || done.value || isCancelled(props.lesson)) return 'Every week'
+  const [usual] = weeklyTimes([schedule], props.now)
+  return usual.text === describeWeekly(start.value) ? 'Every week' : `Usually ${usual.text}`
 })
 
 const previousNotes = computed(() =>

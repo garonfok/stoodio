@@ -1,4 +1,5 @@
 import { addDays } from '../../lib/dates'
+import { studioNow } from '../../lib/timeZone'
 import { useLoader } from '../../lib/useLoader'
 import { listBalances, listStudentsWithoutBillingProfile } from '../payments/api'
 import { listCurrentSchedules, listLessons } from '../schedules/api'
@@ -10,7 +11,7 @@ import { listStudents } from './api'
 const LOOKAHEAD_DAYS = 365
 
 async function fetchStudents() {
-  const now = new Date()
+  const now = studioNow()
   const [students, schedules, lessons, balances, withoutBilling] = await Promise.all([
     listStudents(),
     listCurrentSchedules(),

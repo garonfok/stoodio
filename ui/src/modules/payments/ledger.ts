@@ -1,4 +1,5 @@
 import { parseApiDate } from '../../lib/dates'
+import { parseApiTime } from '../../lib/timeZone'
 import type { Charge, Payment } from './api'
 import { describeCharge, describePayment, isRequest, paidBy, statusName } from './entries'
 
@@ -26,7 +27,7 @@ export function toLedger(charges: Charge[], payments: Payment[]): LedgerEntry[] 
       .filter((payment) => !payment.voided_at)
       .map((payment) => ({
         id: payment.id,
-        date: new Date(payment.received_at),
+        date: parseApiTime(payment.received_at),
         text: toText(payment),
         cents: -payment.amount_cents,
         status:

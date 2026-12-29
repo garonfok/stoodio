@@ -3,6 +3,7 @@ import { ref, useId } from 'vue'
 import { Popover } from '@mantine-vue/core'
 import { IconCalendar } from '@tabler/icons-vue'
 import { parseDateInput, startOfMonth, toDateInput } from '../lib/dates'
+import { studioNow } from '../lib/timeZone'
 import MiniCalendar from './MiniCalendar.vue'
 
 defineProps<{ label: string; error?: string }>()
@@ -11,10 +12,10 @@ const text = defineModel<string>({ required: true })
 
 const id = useId()
 const opened = ref(false)
-const month = ref(new Date())
+const month = ref(studioNow())
 
 function toggle() {
-  month.value = startOfMonth(parseDateInput(text.value) ?? new Date())
+  month.value = startOfMonth(parseDateInput(text.value) ?? studioNow())
   opened.value = !opened.value
 }
 

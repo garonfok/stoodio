@@ -5,7 +5,7 @@ import { formatTime } from '../../lib/dates'
 import type { CancelReason, Lesson } from '../schedules/api'
 import CancelMenu from '../schedules/CancelMenu.vue'
 import LessonLocation from '../schedules/LessonLocation.vue'
-import { CANCEL_REASONS, isCancelled } from '../schedules/lessons'
+import { CANCEL_REASONS, isCancelled, startOf } from '../schedules/lessons'
 
 const props = defineProps<{
   lesson: Lesson
@@ -24,7 +24,7 @@ const online = computed(() => props.lesson.lesson_format === 'online')
 <template>
   <li class="row" :class="{ current: isCurrent, past: done || isCancelled(lesson) }">
     <time :datetime="lesson.scheduled_date">
-      {{ formatTime(new Date(lesson.scheduled_date)) }}
+      {{ formatTime(startOf(lesson)) }}
     </time>
 
     <div class="details">

@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { Drawer } from '@mantine-vue/core'
 import { IconMenu2 } from '@tabler/icons-vue'
 import AppSidebar from './components/AppSidebar.vue'
-import PageHeader from './components/PageHeader.vue'
+import { useLoader } from './lib/useLoader'
 import HomePage from './modules/home/HomePage.vue'
 import BillingsPage from './modules/payments/BillingsPage.vue'
 import ReportsPage from './modules/reports/ReportsPage.vue'
 import type { Lesson } from './modules/schedules/api'
 import LessonsPage from './modules/schedules/LessonsPage.vue'
+import SettingsPage from './modules/settings/SettingsPage.vue'
+import { currentSettings, loadSettings } from './modules/settings/useSettings'
 import StudentsPage from './modules/students/StudentsPage.vue'
+
+const { failed, load } = useLoader(loadSettings)
+/** Pages start over if the time zone was changed on another device. */
+const zone = computed(() => currentSettings.value?.timezone)
 
 const active = ref('Home')
 const opened = ref(false)
@@ -79,28 +85,34 @@ function openStudent(studentId: string) {
       <AppSidebar :active="active" @navigate="navigate" />
     </Drawer>
 
-    <HomePage v-if="active === 'Home'" />
+    <main v-if="!currentSettings" class="waiting">
+      <div v-if="failed" role="alert">
+        <p>Stoodio couldn't be loaded.</p>
+        <button type="button" class="button" @click="load">Try again</button>
+      </div>
+      <p v-else role="status">Loading…</p>
+    </main>
+    <HomePage v-else-if="active === 'Home'" :key="zone" />
     <LessonsPage
       v-else-if="active === 'Lessons'"
+      :key="zone"
       :initial-student-id="lessonsOf"
       :initial-lesson="linkedLesson"
     />
     <StudentsPage
       v-else-if="active === 'Students'"
-      :key="visit"
+      :key="`${visit} ${zone}`"
       :initial-student-id="linkedStudentId"
       @open-lessons="openLessons"
     />
     <BillingsPage
       v-else-if="active === 'Billings'"
-      :key="visit"
+      :key="`${visit} ${zone}`"
       @open-lesson="openLesson"
       @open-student="openStudent"
     />
-    <ReportsPage v-else-if="active === 'Reports'" />
-    <main v-else class="placeholder">
-      <PageHeader :title="active" subtitle="This page isn't built yet." />
-    </main>
+    <ReportsPage v-else-if="active === 'Reports'" :key="zone" />
+    <SettingsPage v-else />
   </div>
 </template>
 
@@ -123,8 +135,17 @@ function openStudent(studentId: string) {
   display: none;
 }
 
-.placeholder {
+.waiting {
   padding: 20px;
+}
+
+.waiting div {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 48px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
 
 @media (max-width: 767px) {

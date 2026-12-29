@@ -3,6 +3,7 @@ import { computed, shallowRef, watch } from 'vue'
 import { IconAlertCircle, IconPencil } from '@tabler/icons-vue'
 import { formatDate, parseApiDate, withYear } from '../../lib/dates'
 import { formatCents, plural } from '../../lib/format'
+import { parseApiTime } from '../../lib/timeZone'
 import { fullName } from '../students/api'
 import ContactLinks from '../students/ContactLinks.vue'
 import { contactFor } from '../students/search'
@@ -63,7 +64,7 @@ const latest = computed(() =>
     .slice(0, LATEST)
     .map((payment) => ({
       payment,
-      date: dateOf(new Date(payment.received_at)),
+      date: dateOf(parseApiTime(payment.received_at)),
       text: describePayment(payment),
       status: statusName(payment.status, payment.method),
       isCounted: payment.status === 'cleared',

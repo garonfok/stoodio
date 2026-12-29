@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import DateField from '../../components/DateField.vue'
 import FormDialog from '../../components/FormDialog.vue'
 import { parseDateInput, toApiDate, toDateInput } from '../../lib/dates'
+import { studioNow } from '../../lib/timeZone'
 import { describeOutcome, describeStanding, type Account } from './accounts'
 import { addCharge, newKey, type Charge } from './api'
 
@@ -22,7 +23,7 @@ const description = ref('')
 const amount = ref<number | ''>('')
 const amountCents = computed(() => Math.round(Number(amount.value) * 100))
 
-const date = ref(toDateInput(new Date()))
+const date = ref(toDateInput(studioNow()))
 const dateError = ref('')
 watch(date, () => (dateError.value = ''))
 

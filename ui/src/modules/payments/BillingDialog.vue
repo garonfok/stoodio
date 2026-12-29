@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import FormDialog from '../../components/FormDialog.vue'
+import { useSettings } from '../settings/useSettings'
 import { saveBilling, toBillingInput, type Billing } from './billing'
 import BillingFields from './BillingFields.vue'
 
@@ -12,7 +13,7 @@ const props = defineProps<{
 }>()
 defineEmits<{ close: []; saved: [] }>()
 
-const input = ref(toBillingInput(props.billing))
+const input = ref(toBillingInput(props.billing, useSettings().default_rate_cents))
 </script>
 
 <template>

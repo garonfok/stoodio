@@ -6,6 +6,7 @@ import TableHead, { type Heading } from '../../components/TableHead.vue'
 import { formatDate, withYear } from '../../lib/dates'
 import { formatCents } from '../../lib/format'
 import { textIncludes } from '../../lib/search'
+import { parseApiTime } from '../../lib/timeZone'
 import type { Account } from './accounts'
 import type { Method, Payment } from './api'
 import { METHODS } from './billing'
@@ -34,7 +35,7 @@ const rows = computed(() =>
   props.payments
     .map((payment) => {
       const { status, method, received_at } = payment
-      const date = new Date(received_at)
+      const date = parseApiTime(received_at)
       return {
         payment,
         date: withYear(formatDate(date), date, props.now),

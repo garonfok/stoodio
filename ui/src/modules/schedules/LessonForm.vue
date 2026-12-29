@@ -11,6 +11,8 @@ export interface SavedLesson {
 import { computed, ref, shallowRef, watch } from 'vue'
 import { IconMapPin, IconVideo } from '@tabler/icons-vue'
 import FormDialog from '../../components/FormDialog.vue'
+import { toApiTime } from '../../lib/timeZone'
+import { useSettings } from '../settings/useSettings'
 import { fullName, type Student } from '../students/api'
 import { addLesson } from './addLesson'
 import { addressRest, addressTitle, shortLink, toAddress, toAddressInput } from './address'
@@ -36,6 +38,8 @@ const activeStudents = computed(() =>
   props.students.filter((student) => student.is_active),
 )
 
+const settings = useSettings()
+
 // The lesson can change while this is open, but the form shouldn't
 const editing = props.lesson
 const initialStart = editing ? startOf(editing) : (props.startsAt ?? props.now)
@@ -45,7 +49,7 @@ const studentId = ref(
 )
 const { date, time, duration, dateError, timeError, readStart } = useLessonTime(
   initialStart,
-  editing?.duration_mins,
+  editing?.duration_mins ?? settings.default_duration_mins,
   !!editing,
 )
 const online = ref(editing?.lesson_format === 'online')
@@ -64,7 +68,8 @@ const title = computed(() => {
 })
 
 // ---------------------------------------------------------------------------
-// Link and address. The student's last one is suggested, and can be replaced
+// Link and address. The student's last one is suggested, and can be replaced. The
+// first time, it's the studio's address
 // ---------------------------------------------------------------------------
 
 const link = ref('')
@@ -118,19 +123,30 @@ const previousLink = computed(() => {
     ? { link: lesson.online_link, source: describe(lesson) }
     : undefined
 })
-const previousAddress = computed(() => {
+const suggestedAddress = computed(() => {
   const lesson = editing?.address ? editing : previousIn('in_person')
-  return lesson?.address
-    ? { address: lesson.address, source: describe(lesson) }
-    : undefined
+  if (lesson?.address) {
+    return {
+      address: lesson.address,
+      source: describe(lesson),
+      reuse: 'Use previous address',
+    }
+  }
+  // Their last address may still be loading
+  if (!history.value || !settings.studio_address) return undefined
+  return {
+    address: settings.studio_address,
+    source: "Your studio's address",
+    reuse: 'Use studio address',
+  }
 })
 
 const isChecking = computed(
-  () => !history.value && !(online.value ? previousLink.value : previousAddress.value),
+  () => !history.value && !(online.value ? previousLink.value : suggestedAddress.value),
 )
 
 const suggestsLink = computed(() => !!previousLink.value && !typesLink.value)
-const suggestsAddress = computed(() => !!previousAddress.value && !typesAddress.value)
+const suggestsAddress = computed(() => !!suggestedAddress.value && !typesAddress.value)
 
 function changeLink() {
   // The lesson's own link is probably being corrected, not replaced
@@ -146,7 +162,7 @@ function changeAddress() {
 const chosenLink = () =>
   suggestsLink.value ? previousLink.value!.link : link.value.trim() || null
 const chosenAddress = () =>
-  suggestsAddress.value ? previousAddress.value!.address : toAddress(address.value)
+  suggestsAddress.value ? suggestedAddress.value!.address : toAddress(address.value)
 
 // ---------------------------------------------------------------------------
 // Saving
@@ -166,7 +182,7 @@ const add = (startsAt: Date) =>
 async function edit(lesson: Lesson, start: Date) {
   const changes: LessonChanges = {}
   if (start.getTime() !== initialStart.getTime()) {
-    changes.scheduled_date = start.toISOString()
+    changes.scheduled_date = toApiTime(start)
   }
   if (duration.value !== lesson.duration_mins) changes.duration_mins = duration.value
   if (online.value !== (lesson.lesson_format === 'online')) {
@@ -273,9 +289,9 @@ async function save() {
         <div class="suggestion">
           <IconMapPin :size="16" :stroke="1.75" />
           <p>
-            {{ addressTitle(previousAddress!.address) }}
+            {{ addressTitle(suggestedAddress!.address) }}
             <br />
-            <span class="muted">{{ addressRest(previousAddress!.address) }}</span>
+            <span class="muted">{{ addressRest(suggestedAddress!.address) }}</span>
           </p>
           <button
             type="button"
@@ -286,17 +302,17 @@ async function save() {
             Change
           </button>
         </div>
-        <p v-if="previousAddress!.source" class="source">{{ previousAddress!.source }}</p>
+        <p v-if="suggestedAddress!.source" class="source">{{ suggestedAddress!.source }}</p>
       </div>
       <div v-else class="address replaceable" role="group" aria-label="Address">
         <p>Address</p>
         <button
-          v-if="previousAddress"
+          v-if="suggestedAddress"
           type="button"
           class="reuse"
           @click="typesAddress = false"
         >
-          Use previous address
+          {{ suggestedAddress.reuse }}
         </button>
         <AddressFields v-model="address" />
       </div>

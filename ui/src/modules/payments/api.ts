@@ -1,5 +1,6 @@
 import { toApiDate } from '../../lib/dates'
 import { getJson, getJsonIfFound, send, sendJson } from '../../lib/http'
+import { toApiTime } from '../../lib/timeZone'
 
 export type Method = 'cash' | 'check' | 'zelle' | 'paypal' | 'venmo'
 
@@ -102,8 +103,8 @@ export const listPayments = (range?: DateRange) =>
   getJson<Payment[]>(
     '/payments',
     range && {
-      starts_at: range.from.toISOString(),
-      ends_at: range.to.toISOString(),
+      starts_at: toApiTime(range.from),
+      ends_at: toApiTime(range.to),
     },
   )
 
@@ -121,7 +122,7 @@ export const listBillingProfiles = () =>
 export const getReceivedCents = async (startsAt: Date, endsAt: Date) => {
   const { received_cents } = await getJson<{ received_cents: number }>(
     '/payments/received',
-    { starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString() },
+    { starts_at: toApiTime(startsAt), ends_at: toApiTime(endsAt) },
   )
   return received_cents
 }

@@ -1,3 +1,4 @@
+import { parseApiTime } from '../../lib/timeZone'
 import type { CancelReason, Lesson } from './api'
 
 export const CANCEL_REASONS: Record<CancelReason, string> = {
@@ -11,10 +12,10 @@ type CancelledLesson = Lesson & { status: CancelReason }
 export const isCancelled = (lesson: Lesson): lesson is CancelledLesson =>
   lesson.status in CANCEL_REASONS
 
-export const startOf = (lesson: Lesson) => new Date(lesson.scheduled_date)
+export const startOf = (lesson: Lesson) => parseApiTime(lesson.scheduled_date)
 
 export const endOf = (lesson: Lesson) =>
-  new Date(Date.parse(lesson.scheduled_date) + lesson.duration_mins * 60_000)
+  new Date(startOf(lesson).getTime() + lesson.duration_mins * 60_000)
 
 export const hasStarted = (lesson: Lesson, now: Date) =>
   startOf(lesson) <= now

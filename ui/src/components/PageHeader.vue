@@ -1,11 +1,11 @@
 <script setup lang="ts">
-defineProps<{ title: string; subtitle: string }>()
+defineProps<{ title: string; subtitle?: string }>()
 </script>
 
 <template>
   <header>
     <h1>{{ title }}</h1>
-    <p>{{ subtitle }}</p>
+    <p v-if="subtitle !== undefined">{{ subtitle }}</p>
   </header>
 </template>
 

@@ -1,4 +1,5 @@
 import { toApiDate, toTimeInput } from '../../lib/dates'
+import { getStudioZone, toApiTime } from '../../lib/timeZone'
 import {
   createLesson,
   createSchedule,
@@ -24,7 +25,7 @@ const DAY_KEYS: DayOfWeek[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 export async function addLesson(input: LessonInput) {
   const common = {
     student_id: input.studentId,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timezone: getStudioZone(),
     duration_mins: input.duration,
     lesson_format: input.online ? 'online' : 'in_person',
   } as const
@@ -32,7 +33,7 @@ export async function addLesson(input: LessonInput) {
   if (!input.weekly) {
     return createLesson({
       ...common,
-      scheduled_date: input.startsAt.toISOString(),
+      scheduled_date: toApiTime(input.startsAt),
       online_link: input.link,
       address: input.address,
     })

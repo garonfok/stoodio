@@ -6,6 +6,7 @@ import SelectMenu from '../../components/SelectMenu.vue'
 import TableHead, { type Heading, type Sort } from '../../components/TableHead.vue'
 import { formatDate, parseApiDate, withYear } from '../../lib/dates'
 import { formatCents, plural } from '../../lib/format'
+import { parseApiTime } from '../../lib/timeZone'
 import { countUnpaid, describeRate, lessonsAhead, type Account } from './accounts'
 import { describeAccount, METHODS } from './billing'
 import { paidBy } from './entries'
@@ -91,7 +92,7 @@ function toRow(account: Account) {
     since: unpaid.length ? dateOf(parseApiDate(unpaid[0].charge_date)) : undefined,
     ahead,
     last: last && {
-      date: dateOf(new Date(last.received_at)),
+      date: dateOf(parseApiTime(last.received_at)),
       text: `${formatCents(last.amount_cents)} by ${paidBy(last.method)}`,
     },
     method: usualMethod && METHODS[usualMethod.method],

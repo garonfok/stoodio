@@ -1,10 +1,11 @@
 import { ref, watch } from 'vue'
 import { parseDateInput, toDateInput, toTimeInput } from '../../lib/dates'
+import { studioNow } from '../../lib/timeZone'
 
 /** When a lesson is, as it's typed into LessonTimeFields. */
 export function useLessonTime(
   initialStart: Date,
-  initialDuration = 60,
+  initialDuration: number,
   /** Whether the lesson already exists, so its own time can be in the past. */
   exists = false,
 ) {
@@ -29,7 +30,7 @@ export function useLessonTime(
     const [hours, minutes] = time.value.split(':').map(Number)
     day.setHours(hours, minutes)
     const isUnchanged = exists && day.getTime() === initialStart.getTime()
-    if (!isUnchanged && day <= new Date()) {
+    if (!isUnchanged && day <= studioNow()) {
       timeError.value = "Choose a time that hasn't passed. Lessons are added in advance."
       return null
     }

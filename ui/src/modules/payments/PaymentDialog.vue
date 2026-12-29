@@ -4,6 +4,7 @@ import DateField from '../../components/DateField.vue'
 import FormDialog from '../../components/FormDialog.vue'
 import { toDateInput } from '../../lib/dates'
 import { formatCents } from '../../lib/format'
+import { parseApiTime, studioNow, toApiTime } from '../../lib/timeZone'
 import { describeOutcome, describeStanding, type Account } from './accounts'
 import {
   newKey,
@@ -39,7 +40,7 @@ const amount = ref<number | ''>(editing ? editing.amount_cents / 100 : '')
 const method = ref<Method>(editing?.method ?? 'cash')
 const status = ref<PaymentStatus>(editing?.status ?? 'cleared')
 const reference = ref(editing?.external_reference ?? '')
-const receivedAt = editing ? new Date(editing.received_at) : new Date()
+const receivedAt = editing ? parseApiTime(editing.received_at) : studioNow()
 const { text: date, error: dateError, read: readDate } = usePastDay(receivedAt)
 
 /** A check takes a while to clear. Anything else is usually here already. */
@@ -69,7 +70,7 @@ watch(method, () => {
 // A request that got paid needs the day it was paid, not the day it was sent
 watch(status, () => {
   if (!editing || !isRequest(editing)) return
-  date.value = toDateInput(status.value === 'cleared' ? new Date() : receivedAt)
+  date.value = toDateInput(status.value === 'cleared' ? studioNow() : receivedAt)
 })
 
 const statuses = computed((): PaymentStatus[] => {
@@ -105,7 +106,7 @@ function changesTo(payment: Payment, received: Date) {
   if (newReference !== payment.external_reference) {
     changes.external_reference = newReference
   }
-  if (date.value !== toDateInput(receivedAt)) changes.received_at = received.toISOString()
+  if (date.value !== toDateInput(receivedAt)) changes.received_at = toApiTime(received)
   return changes
 }
 
@@ -129,7 +130,7 @@ async function save() {
           method: method.value,
           status: status.value === 'pending' ? 'pending' : 'cleared',
           external_reference: readReference(),
-          received_at: received.toISOString(),
+          received_at: toApiTime(received),
         },
         key,
       )

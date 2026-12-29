@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { addDays, startOfMonth, startOfWeek } from '../../lib/dates'
+import { studioNow } from '../../lib/timeZone'
 import { useAutoRefresh } from '../../lib/useAutoRefresh'
 import { listStudents } from '../students/api'
 import { useStudentNames } from '../students/useStudentNames'
@@ -19,7 +20,7 @@ export interface Period {
 export function useLessons(initialLesson?: Lesson) {
   const range = ref<Range>('week')
   /** Any day in the week or month that's showing. */
-  const date = ref(initialLesson ? startOf(initialLesson) : new Date())
+  const date = ref(initialLesson ? startOf(initialLesson) : studioNow())
   const selectedId = ref(initialLesson?.id)
 
   const period = computed((): Period => {
@@ -37,7 +38,7 @@ export function useLessons(initialLesson?: Lesson) {
   async function fetchLessons() {
     const { from, to } = period.value
     const id = selectedId.value
-    const now = new Date()
+    const now = studioNow()
     const [students, lessons, missingMonths] = await Promise.all([
       listStudents(),
       // A month also shows the days around it that finish its weeks

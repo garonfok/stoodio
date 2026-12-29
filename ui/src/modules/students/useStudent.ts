@@ -1,3 +1,4 @@
+import { studioNow } from '../../lib/timeZone'
 import { useLoader } from '../../lib/useLoader'
 import {
   getStudentBalance,
@@ -11,7 +12,7 @@ import { getStudent } from './api'
 /** Everything on a student's page. */
 export function useStudent(id: string) {
   return useLoader(async () => {
-    const now = new Date()
+    const now = studioNow()
     const [student, schedules, lessons, balance, charges, payments, billing] =
       await Promise.all([
         getStudent(id),

@@ -1,4 +1,5 @@
 import type { Lesson } from '../schedules/api'
+import { startOf } from '../schedules/lessons'
 import { addDays, startOfWeek } from '../../lib/dates'
 import type { DateRange } from './periods'
 
@@ -16,7 +17,7 @@ export interface WeekSummary extends LessonSummary {
 
 export function lessonsIn(lessons: Lesson[], { start, end }: DateRange) {
   return lessons.filter((lesson) => {
-    const date = new Date(lesson.scheduled_date)
+    const date = startOf(lesson)
     return date >= start && date < end
   })
 }

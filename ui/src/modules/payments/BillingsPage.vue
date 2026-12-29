@@ -5,6 +5,7 @@ import { IconPlus } from '@tabler/icons-vue'
 import PageHeader from '../../components/PageHeader.vue'
 import { formatMonth, formatMonthYear, parseApiDate, startOfMonth } from '../../lib/dates'
 import { formatCents, plural } from '../../lib/format'
+import { parseApiTime, studioNow } from '../../lib/timeZone'
 import type { Lesson } from '../schedules/api'
 import AccountPanel from './AccountPanel.vue'
 import type { Account } from './accounts'
@@ -35,7 +36,7 @@ const isNarrow = useMediaQuery('(max-width: 1279px)', false, mediaOptions)
 /** Too narrow for the tables. */
 const isList = useMediaQuery('(max-width: 899px)', false, mediaOptions)
 
-const now = computed(() => data.value?.now ?? new Date())
+const now = computed(() => data.value?.now ?? studioNow())
 
 const subtitle = computed(() => {
   if (!data.value) return failed.value ? '' : 'Loading…'
@@ -114,7 +115,7 @@ function showMonthOf(date: Date) {
 function showTab(next: Tab) {
   tab.value = next
   // Balances are for right now, so the other tabs start there after it
-  if (next === 'balances') showMonthOf(new Date())
+  if (next === 'balances') showMonthOf(studioNow())
   query.value = ''
   kind.value = 'all'
   opened.value = undefined
@@ -127,7 +128,7 @@ function showAccount(studentId: string) {
 
 function showPayment(payment: Payment) {
   showTab('payments')
-  showMonthOf(new Date(payment.received_at))
+  showMonthOf(parseApiTime(payment.received_at))
   void open({ kind: 'payment', payment })
 }
 
@@ -150,7 +151,7 @@ const dialog = shallowRef<Dialog>()
 /** Follows a payment that moved to another month. */
 function onPaymentChanged(payment: Payment) {
   opened.value = { kind: 'payment', payment }
-  if (!isSearching.value) showMonthOf(new Date(payment.received_at))
+  if (!isSearching.value) showMonthOf(parseApiTime(payment.received_at))
   void load()
 }
 

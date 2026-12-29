@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { addDays, parseApiDate, startOfMonth } from '../../lib/dates'
+import { studioNow } from '../../lib/timeZone'
 import { useLoader } from '../../lib/useLoader'
 import { listLessons, type Lesson } from '../schedules/api'
 import { listStudents } from '../students/api'
@@ -28,7 +29,7 @@ async function listLessonsFor(charges: Charge[]): Promise<Lesson[]> {
 export function useBillings() {
   const tab = ref<Tab>('balances')
   /** The first day of the month that's showing. */
-  const month = ref(startOfMonth(new Date()))
+  const month = ref(startOfMonth(studioNow()))
   const query = ref('')
   const isSearching = computed(() => !!query.value.trim())
 
@@ -41,7 +42,7 @@ export function useBillings() {
   }))
 
   async function fetchBillings() {
-    const now = new Date()
+    const now = studioNow()
     const requested = view.value
     const { range } = requested
     const [students, balances, profiles, pending, payments, charges] = await Promise.all([

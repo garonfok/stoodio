@@ -3,6 +3,7 @@ import { listLessons, type Lesson } from '../schedules/api'
 import { fullName, listStudents, type Student } from '../students/api'
 import { lessonsIn, summarize, summarizeByWeek } from './metrics'
 import { addDays, startOfWeek } from '../../lib/dates'
+import { studioNow } from '../../lib/timeZone'
 import { currentRange, PERIODS, previousRange, type Period } from './periods'
 
 const TREND_WEEKS = 12
@@ -10,7 +11,7 @@ const TREND_WEEKS = 12
 export const ALL_STUDENTS = 'all'
 
 export function useReports() {
-  const now = shallowRef(new Date())
+  const now = shallowRef(studioNow())
   const period = ref<Period>('month')
   const studentId = ref(ALL_STUDENTS)
 
@@ -21,7 +22,7 @@ export function useReports() {
   // Loads enough for every period at once, so changing a filter is instant
   async function load() {
     status.value = 'loading'
-    now.value = new Date()
+    now.value = studioNow()
     const starts = [
       addDays(startOfWeek(now.value), (1 - TREND_WEEKS) * 7),
       ...PERIODS.map(({ value }) => previousRange(value, now.value).start),
