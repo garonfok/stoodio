@@ -96,14 +96,6 @@ export function toRealTime(date: Date) {
   return fromWallClock(new Date(clock), studioZone)
 }
 
-/** What time it is somewhere, like 4:00 PM. Takes a real time. */
-export const formatTimeIn = (time: Date, timeZone: string) =>
-  new Intl.DateTimeFormat(undefined, {
-    timeZone,
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(time)
-
 export const studioNow = () => toStudioTime(new Date())
 
 /** Reads a time from the API, like 2027-01-06T00:00:00Z. */

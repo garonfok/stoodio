@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import PageHeader from '../../components/PageHeader.vue'
-import { formatTimeIn, fromWallClock, toWallClock } from '../../lib/timeZone'
-import { useAutoRefresh } from '../../lib/useAutoRefresh'
 import { toAddress, toAddressInput } from '../schedules/address'
 import AddressFields from '../schedules/AddressFields.vue'
 import { updateSettings, type Settings } from './api'
@@ -68,24 +66,6 @@ const zones = computed(() => {
   return timezone in ZONES ? ZONES : { ...ZONES, [timezone]: timezone }
 })
 
-/** The real time, not the studio's. See timeZone.ts. */
-const now = ref(new Date())
-useAutoRefresh(async () => {
-  now.value = new Date()
-})
-
-/** What changing the time zone does to lessons that are already there. */
-const shift = computed(() => {
-  const { timezone } = useSettings()
-  const clock = toWallClock(now.value, timezone)
-  clock.setUTCHours(16, 0, 0, 0)
-  const example = fromWallClock(clock, timezone)
-
-  const before = formatTimeIn(example, timezone)
-  const after = formatTimeIn(example, lesson.value.zone)
-  return before === after ? undefined : { before, after }
-})
-
 // ---------------------------------------------------------------------------
 // Address
 // ---------------------------------------------------------------------------
@@ -119,7 +99,6 @@ const saveAddress = () =>
               />
               min
             </span>
-            <span class="hint">Filled in when you add a lesson.</span>
           </label>
           <label class="field">
             Default rate ($)
@@ -130,9 +109,6 @@ const saveAddress = () =>
               min="0"
               step="0.01"
             />
-            <span class="hint">
-              Per lesson, filled in for new students. It doesn't change what anyone pays now.
-            </span>
           </label>
         </div>
         <label class="field">
@@ -142,22 +118,10 @@ const saveAddress = () =>
               {{ label }}
             </option>
           </select>
-          <span class="hint">
-            Lessons are shown and added in this time zone, even when your phone or computer is
-            set to another one. It's {{ formatTimeIn(now, lesson.zone) }} there now.
-          </span>
         </label>
-        <p v-if="shift" role="status" class="shift">
-          Lessons you already have will show at their new time: {{ shift.before }} becomes
-          {{ shift.after }}.
-        </p>
       </SettingsCard>
 
       <SettingsCard title="Studio address" :is-changed="isAddressChanged" :save="saveAddress">
-        <p>
-          Suggested for a student's first in-person lesson. Later ones suggest their last
-          address.
-        </p>
         <AddressFields v-model="address" />
       </SettingsCard>
     </div>
@@ -193,17 +157,6 @@ main {
   align-items: center;
   gap: 8px;
   color: var(--text-muted);
-}
-
-.hint {
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.shift {
-  margin-top: -6px;
-  color: var(--text-strong);
 }
 
 @media (min-width: 1024px) {
