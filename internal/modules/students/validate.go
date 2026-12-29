@@ -58,6 +58,13 @@ func checkEmail(value *string) error {
 	return nil
 }
 
+func checkNotes(value *string) error {
+	if value != nil && strings.TrimSpace(*value) == "" {
+		return errors.New("notes must not be blank; send null to clear them")
+	}
+	return nil
+}
+
 func checkPhone(value *string) error {
 	if value != nil && !phonePattern.MatchString(*value) {
 		return errors.New("phone_number must be in E.164 format, e.g. +14155550119")
@@ -85,6 +92,8 @@ func (r CreateStudentRequest) Validate() error {
 		checkRequired("instrument", r.Instrument, maxInstrumentLen),
 		checkNullable("last_name", r.LastName, maxNameLen),
 		checkEmail(r.Email),
+		checkPhone(r.PhoneNumber),
+		checkNotes(r.Notes),
 	)
 }
 
@@ -97,6 +106,8 @@ func (r PatchStudentRequest) Validate() error {
 		checkRequiredOptional("instrument", r.Instrument, maxInstrumentLen),
 		checkNullable("last_name", r.LastName.Value, maxNameLen),
 		checkEmail(r.Email.Value),
+		checkPhone(r.PhoneNumber.Value),
+		checkNotes(r.Notes.Value),
 	)
 }
 
@@ -124,6 +135,13 @@ func (r PatchParentRequest) Validate() error {
 		checkEmail(r.Email.Value),
 		checkPhone(r.PhoneNumber.Value),
 	)
+}
+
+func (r SetParentOrderRequest) Validate() error {
+	if len(r.ParentIDs) == 0 {
+		return errors.New("parent_ids is required")
+	}
+	return nil
 }
 
 func (r SetStatusRequest) Validate() error {

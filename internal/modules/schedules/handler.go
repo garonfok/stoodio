@@ -42,6 +42,7 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error, 
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	// Schedules
 	mux.HandleFunc("POST /schedules", h.handleCreateSchedule)
+	mux.HandleFunc("GET /schedules", h.handleListCurrentSchedules)
 	mux.HandleFunc("GET /schedules/{id}", h.handleGetSchedule)
 	mux.HandleFunc("PATCH /schedules/{id}", h.handlePatchSchedule)
 	mux.HandleFunc("DELETE /schedules/{id}", h.handleDeleteSchedule)
@@ -100,6 +101,15 @@ func (h *Handler) handleCreateSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, r, http.StatusCreated, toScheduleResponse(schedule))
+}
+
+func (h *Handler) handleListCurrentSchedules(w http.ResponseWriter, r *http.Request) {
+	schedules, err := h.service.ListCurrentSchedules(r.Context())
+	if err != nil {
+		h.writeError(w, r, err, "Failed to list schedules")
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, list.Map(schedules, toScheduleResponse))
 }
 
 func (h *Handler) handleGetSchedule(w http.ResponseWriter, r *http.Request) {

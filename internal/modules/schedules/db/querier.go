@@ -46,6 +46,8 @@ type Querier interface {
 	ListLessonsByStudent(ctx context.Context, studentID uuid.UUID) ([]SchedulesLessonDetail, error)
 	// Retrieves lessons that are still scheduled and started before a given time
 	ListScheduledLessonsBefore(ctx context.Context, startsBefore time.Time) ([]SchedulesLessonDetail, error)
+	// Retrieves everyone's recurring lesson schedules with the default location
+	ListSchedules(ctx context.Context) ([]ListSchedulesRow, error)
 	// Retrieves a student's recurring lesson schedules with the default location
 	ListSchedulesByStudent(ctx context.Context, studentID uuid.UUID) ([]ListSchedulesByStudentRow, error)
 	// Locks a lesson until the transaction ends and returns its status, so the

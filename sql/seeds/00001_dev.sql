@@ -61,23 +61,23 @@ SELECT
 -- ---------------------------------------------------------------------------
 
 INSERT INTO
-  students.students (id, first_name, last_name, instrument, email, created_at)
+  students.students (id, first_name, last_name, instrument, email, phone_number, notes, created_at)
 VALUES
-  ('01900000-0000-7000-8000-000000000001', 'Margaret', 'Lindqvist', 'Cello', 'margaret.lindqvist@example.com', now() - INTERVAL '4 years'),
-  ('01900000-0000-7000-8000-000000000002', 'Amara', 'Okafor', 'Piano', NULL, now() - INTERVAL '3 years'),
-  ('01900000-0000-7000-8000-000000000003', 'Julian', 'Okafor', 'Violin', NULL, now() - INTERVAL '25 months'),
-  ('01900000-0000-7000-8000-000000000004', 'Hiroshi', 'Tanaka', 'Saxophone', 'hiroshi.tanaka@example.com', now() - INTERVAL '22 months'),
-  ('01900000-0000-7000-8000-000000000005', 'Theo', 'Marchetti', 'Drums', NULL, now() - INTERVAL '18 months'),
-  ('01900000-0000-7000-8000-000000000006', 'Priya', 'Raghunathan', 'Voice', 'priya.r@example.com', now() - INTERVAL '14 months'),
-  ('01900000-0000-7000-8000-000000000007', 'Bartholomew', 'Featherstonehaugh-Villanueva', 'Classical Guitar', 'bartholomew.featherstonehaugh-villanueva@example.com', now() - INTERVAL '11 months'),
-  ('01900000-0000-7000-8000-000000000008', 'Sofía', 'Núñez', 'Piano', NULL, now() - INTERVAL '9 months'),
-  ('01900000-0000-7000-8000-000000000009', 'Elliot', 'Brandt', 'Bass Guitar', 'elliot.brandt@example.com', now() - INTERVAL '8 months'),
-  ('01900000-0000-7000-8000-000000000010', 'Naomi', 'Feld', 'Flute', 'naomi.feld@example.com', now() - INTERVAL '6 months'),
-  ('01900000-0000-7000-8000-000000000011', 'Caleb', 'Osei', 'Trumpet', NULL, now() - INTERVAL '5 months'),
-  ('01900000-0000-7000-8000-000000000012', 'Wren', NULL, 'Ukulele', NULL, now() - INTERVAL '4 months'),
-  ('01900000-0000-7000-8000-000000000013', 'Grace', 'Whitlock', 'Harp', 'grace.whitlock@example.com', now() - INTERVAL '40 days'),
-  ('01900000-0000-7000-8000-000000000014', 'Zoë', 'Abernathy', 'Oboe', 'zoe.abernathy@example.com', now() - INTERVAL '17 days'),
-  ('01900000-0000-7000-8000-000000000015', 'Mateo', 'Silva', 'Piano', NULL, now() - INTERVAL '2 days');
+  ('01900000-0000-7000-8000-000000000001', 'Margaret', 'Lindqvist', 'Cello', 'margaret.lindqvist@example.com', '+16265550121', 'Preparing for a community orchestra audition in May. Prefers to start with scales.', now() - INTERVAL '4 years'),
+  ('01900000-0000-7000-8000-000000000002', 'Amara', 'Okafor', 'Piano', NULL, '+12135550122', 'Working toward the spring recital. Loves film music. Allergic to nuts.', now() - INTERVAL '3 years'),
+  ('01900000-0000-7000-8000-000000000003', 'Julian', 'Okafor', 'Violin', NULL, NULL, NULL, now() - INTERVAL '25 months'),
+  ('01900000-0000-7000-8000-000000000004', 'Hiroshi', 'Tanaka', 'Saxophone', 'hiroshi.tanaka@example.com', '+12135550123', NULL, now() - INTERVAL '22 months'),
+  ('01900000-0000-7000-8000-000000000005', 'Theo', 'Marchetti', 'Drums', NULL, NULL, 'Practices on a pad at home, so save the full kit for lessons.', now() - INTERVAL '18 months'),
+  ('01900000-0000-7000-8000-000000000006', 'Priya', 'Raghunathan', 'Voice', 'priya.r@example.com', '+16265550124', 'Sings with her school choir. Check their concert dates before booking Fridays.', now() - INTERVAL '14 months'),
+  ('01900000-0000-7000-8000-000000000007', 'Bartholomew', 'Featherstonehaugh-Villanueva', 'Classical Guitar', 'bartholomew.featherstonehaugh-villanueva@example.com', NULL, NULL, now() - INTERVAL '11 months'),
+  ('01900000-0000-7000-8000-000000000008', 'Sofía', 'Núñez', 'Piano', NULL, NULL, NULL, now() - INTERVAL '9 months'),
+  ('01900000-0000-7000-8000-000000000009', 'Elliot', 'Brandt', 'Bass Guitar', 'elliot.brandt@example.com', '+13235550125', NULL, now() - INTERVAL '8 months'),
+  ('01900000-0000-7000-8000-000000000010', 'Naomi', 'Feld', 'Flute', 'naomi.feld@example.com', NULL, NULL, now() - INTERVAL '6 months'),
+  ('01900000-0000-7000-8000-000000000011', 'Caleb', 'Osei', 'Trumpet', NULL, NULL, NULL, now() - INTERVAL '5 months'),
+  ('01900000-0000-7000-8000-000000000012', 'Wren', NULL, 'Ukulele', NULL, NULL, NULL, now() - INTERVAL '4 months'),
+  ('01900000-0000-7000-8000-000000000013', 'Grace', 'Whitlock', 'Harp', 'grace.whitlock@example.com', NULL, NULL, now() - INTERVAL '40 days'),
+  ('01900000-0000-7000-8000-000000000014', 'Zoë', 'Abernathy', 'Oboe', 'zoe.abernathy@example.com', NULL, NULL, now() - INTERVAL '17 days'),
+  ('01900000-0000-7000-8000-000000000015', 'Mateo', 'Silva', 'Piano', NULL, NULL, NULL, now() - INTERVAL '2 days');
 
 INSERT INTO
   students.parents (id, first_name, last_name, email, phone_number)
@@ -179,6 +179,20 @@ VALUES
 -- Ids given by hand don't move the sequence
 SELECT
   setval(pg_get_serial_sequence('schedules.lesson_schedules', 'id'), 15);
+
+-- A student's weekly schedules stop the day they leave
+UPDATE schedules.lesson_schedules s
+SET
+  stops_on = c.monday + v.week * 7 + 6
+FROM
+  seed_clock c,
+  (
+    VALUES
+      (4, -5), -- Hiroshi
+      (12, -6) -- Caleb
+  ) AS v (schedule_id, week)
+WHERE
+  s.id = v.schedule_id;
 
 INSERT INTO
   schedules.default_online_link (schedule_id, link)

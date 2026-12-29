@@ -18,6 +18,7 @@ type Repository interface {
 	// Schedules
 	CreateSchedule(ctx context.Context, input CreateScheduleInput) (id int64, err error)
 	GetSchedule(ctx context.Context, id int64) (Schedule, error)
+	ListSchedules(ctx context.Context) ([]Schedule, error)
 	ListSchedulesByStudent(ctx context.Context, studentId uuid.UUID) ([]Schedule, error)
 	LockSchedule(ctx context.Context, id int64) error
 	UpdateSchedule(ctx context.Context, input UpdateScheduleInput) error
@@ -90,6 +91,16 @@ func (r *repository) GetSchedule(ctx context.Context, id int64) (Schedule, error
 		return Schedule{}, database.MapNotFound(err, ErrScheduleNotFound, "failed to get schedule")
 	}
 	return toSchedule(record), nil
+}
+
+func (r *repository) ListSchedules(ctx context.Context) ([]Schedule, error) {
+	records, err := r.q(ctx).ListSchedules(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list schedules: %w", err)
+	}
+	return list.Map(records, func(record schedules.ListSchedulesRow) Schedule {
+		return toSchedule(schedules.GetScheduleRow(record))
+	}), nil
 }
 
 func (r *repository) ListSchedulesByStudent(ctx context.Context, studentId uuid.UUID) ([]Schedule, error) {

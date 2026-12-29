@@ -21,7 +21,9 @@ type Repository interface {
 
 	CreateParent(ctx context.Context, input CreateParentInput) (Parent, error)
 	CreateStudentParent(ctx context.Context, studentId uuid.UUID, parentId uuid.UUID) error
+	GetParents(ctx context.Context) (map[uuid.UUID][]Parent, error)
 	GetParentsByStudentId(ctx context.Context, studentId uuid.UUID) ([]Parent, error)
+	SetParentOrder(ctx context.Context, studentId uuid.UUID, parentIds []uuid.UUID) error
 	UpdateParent(ctx context.Context, id uuid.UUID, input UpdateParentInput) (Parent, error)
 	DeleteStudentParent(ctx context.Context, studentId uuid.UUID, parentId uuid.UUID) error
 }
@@ -71,13 +73,17 @@ func (r *repository) GetStudent(ctx context.Context, id uuid.UUID) (Student, err
 
 func (r *repository) UpdateStudent(ctx context.Context, id uuid.UUID, input UpdateStudentInput) error {
 	_, err := r.q(ctx).UpdateStudent(ctx, students.UpdateStudentParams{
-		ID:             id,
-		FirstName:      input.FirstName.Value,
-		UpdateLastName: input.LastName.IsSet,
-		LastName:       input.LastName.Value,
-		Instrument:     input.Instrument.Value,
-		UpdateEmail:    input.Email.IsSet,
-		Email:          input.Email.Value,
+		ID:                id,
+		FirstName:         input.FirstName.Value,
+		UpdateLastName:    input.LastName.IsSet,
+		LastName:          input.LastName.Value,
+		Instrument:        input.Instrument.Value,
+		UpdateEmail:       input.Email.IsSet,
+		Email:             input.Email.Value,
+		UpdatePhoneNumber: input.PhoneNumber.IsSet,
+		PhoneNumber:       input.PhoneNumber.Value,
+		UpdateNotes:       input.Notes.IsSet,
+		Notes:             input.Notes.Value,
 	})
 	return database.MapNotFound(err, ErrStudentNotFound, "failed to update student")
 }
@@ -117,12 +123,43 @@ func (r *repository) CreateStudentParent(ctx context.Context, studentId uuid.UUI
 	return nil
 }
 
+// GetParents returns every student's parents by the student's id
+func (r *repository) GetParents(ctx context.Context) (map[uuid.UUID][]Parent, error) {
+	records, err := r.q(ctx).ListParents(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get parents: %w", err)
+	}
+
+	parents := map[uuid.UUID][]Parent{}
+	for _, record := range records {
+		parents[record.StudentID] = append(parents[record.StudentID], Parent{
+			ID:          record.ID,
+			FirstName:   record.FirstName,
+			LastName:    record.LastName,
+			Email:       record.Email,
+			PhoneNumber: record.PhoneNumber,
+		})
+	}
+	return parents, nil
+}
+
 func (r *repository) GetParentsByStudentId(ctx context.Context, studentId uuid.UUID) ([]Parent, error) {
 	records, err := r.q(ctx).ListParentsByStudent(ctx, studentId)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get student parents: %w", err)
 	}
 	return list.Map(records, toParent), nil
+}
+
+func (r *repository) SetParentOrder(ctx context.Context, studentId uuid.UUID, parentIds []uuid.UUID) error {
+	err := r.q(ctx).SetParentOrder(ctx, students.SetParentOrderParams{
+		StudentID: studentId,
+		ParentIds: parentIds,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to set parent order: %w", err)
+	}
+	return nil
 }
 
 func (r *repository) UpdateParent(ctx context.Context, id uuid.UUID, input UpdateParentInput) (Parent, error) {
@@ -152,13 +189,15 @@ func (r *repository) DeleteStudentParent(ctx context.Context, studentId uuid.UUI
 
 func toStudent(record students.GetStudentRow) Student {
 	return Student{
-		ID:         record.ID,
-		FirstName:  record.FirstName,
-		LastName:   record.LastName,
-		Instrument: record.Instrument,
-		Email:      record.Email,
-		IsActive:   record.IsActive,
-		CreatedAt:  record.CreatedAt,
+		ID:          record.ID,
+		FirstName:   record.FirstName,
+		LastName:    record.LastName,
+		Instrument:  record.Instrument,
+		Email:       record.Email,
+		PhoneNumber: record.PhoneNumber,
+		Notes:       record.Notes,
+		IsActive:    record.IsActive,
+		CreatedAt:   record.CreatedAt,
 	}
 }
 

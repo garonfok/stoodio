@@ -26,10 +26,14 @@ type Querier interface {
 	DeleteStudentParent(ctx context.Context, arg DeleteStudentParentParams) (uuid.UUID, error)
 	// Retrieves a single non-deleted student by ID
 	GetStudent(ctx context.Context, id uuid.UUID) (GetStudentRow, error)
-	// Retrieves parents for a specific student
+	// Retrieves every student's parents, each student's primary contact first
+	ListParents(ctx context.Context) ([]ListParentsRow, error)
+	// Retrieves parents for a specific student, primary contact first
 	ListParentsByStudent(ctx context.Context, studentID uuid.UUID) ([]StudentsParent, error)
 	// Retrieves all students ordered by name, grouped by active status
 	ListStudents(ctx context.Context) ([]ListStudentsRow, error)
+	// Puts a student's parents in the same order as the given ids
+	SetParentOrder(ctx context.Context, arg SetParentOrderParams) error
 	// Updates a parent's information and returns the updated record. Null leaves
 	// a required field as it is
 	UpdateParent(ctx context.Context, arg UpdateParentParams) (StudentsParent, error)

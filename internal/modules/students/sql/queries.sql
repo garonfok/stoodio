@@ -1,13 +1,22 @@
 -- name: CreateStudent :one
 -- Inserts a new student and returns its id
 INSERT INTO
-  students.students (first_name, last_name, instrument, email)
+  students.students (
+    first_name,
+    last_name,
+    instrument,
+    email,
+    phone_number,
+    notes
+  )
 VALUES
   (
     sqlc.arg (first_name),
     sqlc.arg (last_name),
     sqlc.arg (instrument),
-    sqlc.arg (email)
+    sqlc.arg (email),
+    sqlc.arg (phone_number),
+    sqlc.arg (notes)
   )
 RETURNING
   id;
@@ -52,6 +61,8 @@ SELECT
   s.last_name,
   s.instrument,
   s.email,
+  s.phone_number,
+  s.notes,
   s.created_at,
   cs.is_active
 FROM
@@ -62,14 +73,39 @@ WHERE
   AND s.deleted_at IS NULL;
 
 -- name: ListParentsByStudent :many
--- Retrieves parents for a specific student
+-- Retrieves parents for a specific student, primary contact first
 SELECT
   p.*
 FROM
   students.parents p
   JOIN students.students_parents sp ON p.id = sp.parent_id
 WHERE
-  sp.student_id = sqlc.arg (student_id);
+  sp.student_id = sqlc.arg (student_id)
+ORDER BY
+  sp.sort_order,
+  sp.parent_id;
+
+-- name: ListParents :many
+-- Retrieves every student's parents, each student's primary contact first
+SELECT
+  sp.student_id,
+  p.*
+FROM
+  students.parents p
+  JOIN students.students_parents sp ON p.id = sp.parent_id
+ORDER BY
+  sp.student_id,
+  sp.sort_order,
+  sp.parent_id;
+
+-- name: SetParentOrder :exec
+-- Puts a student's parents in the same order as the given ids
+UPDATE students.students_parents
+SET
+  sort_order = array_position(sqlc.arg (parent_ids)::UUID[], parent_id)
+WHERE
+  student_id = sqlc.arg (student_id)
+  AND parent_id = ANY (sqlc.arg (parent_ids)::UUID[]);
 
 -- name: ListStudents :many
 -- Retrieves all students ordered by name, grouped by active status
@@ -79,6 +115,8 @@ SELECT
   s.last_name,
   s.instrument,
   s.email,
+  s.phone_number,
+  s.notes,
   s.created_at,
   cs.is_active
 FROM
@@ -104,6 +142,14 @@ SET
   email = CASE
     WHEN sqlc.arg (update_email)::BOOLEAN THEN sqlc.narg (email)::TEXT
     ELSE email
+  END,
+  phone_number = CASE
+    WHEN sqlc.arg (update_phone_number)::BOOLEAN THEN sqlc.narg (phone_number)::TEXT
+    ELSE phone_number
+  END,
+  notes = CASE
+    WHEN sqlc.arg (update_notes)::BOOLEAN THEN sqlc.narg (notes)::TEXT
+    ELSE notes
   END
 WHERE
   id = sqlc.arg (id)

@@ -2,8 +2,10 @@ package students
 
 import (
 	"api/internal/platform/database"
+	"api/internal/platform/list"
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/google/uuid"
 )
@@ -19,6 +21,7 @@ type Service interface {
 	AddParent(ctx context.Context, studentId uuid.UUID, input CreateParentInput) (Parent, error)
 	PatchParent(ctx context.Context, id uuid.UUID, input UpdateParentInput) (Parent, error)
 	DeleteParent(ctx context.Context, studentId uuid.UUID, parentId uuid.UUID) error
+	SetParentOrder(ctx context.Context, studentId uuid.UUID, parentIds []uuid.UUID) error
 
 	// Used by other modules
 	StudentExists(ctx context.Context, id uuid.UUID) (bool, error)
@@ -51,7 +54,18 @@ func (s *service) CreateStudent(ctx context.Context, input CreateStudentInput) (
 }
 
 func (s *service) GetStudents(ctx context.Context) ([]Student, error) {
-	return s.repo.GetStudents(ctx)
+	students, err := s.repo.GetStudents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	parents, err := s.repo.GetParents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range students {
+		students[i].Parents = append([]Parent{}, parents[students[i].ID]...) // never nil
+	}
+	return students, nil
 }
 
 func (s *service) GetStudent(ctx context.Context, id uuid.UUID) (Student, error) {
@@ -94,6 +108,7 @@ func (s *service) DeleteStudent(ctx context.Context, id uuid.UUID) error {
 	})
 }
 
+// AddParent puts the new parent after the student's other parents
 func (s *service) AddParent(ctx context.Context, studentId uuid.UUID, input CreateParentInput) (Parent, error) {
 	return database.InTx(ctx, s.uow, func(ctx context.Context) (Parent, error) {
 		if _, err := s.repo.GetStudent(ctx, studentId); err != nil {
@@ -103,7 +118,15 @@ func (s *service) AddParent(ctx context.Context, studentId uuid.UUID, input Crea
 		if err != nil {
 			return Parent{}, err
 		}
-		return parent, s.repo.CreateStudentParent(ctx, studentId, parent.ID)
+
+		parents, err := s.repo.GetParentsByStudentId(ctx, studentId)
+		if err != nil {
+			return Parent{}, err
+		}
+		if err := s.repo.CreateStudentParent(ctx, studentId, parent.ID); err != nil {
+			return Parent{}, err
+		}
+		return parent, s.repo.SetParentOrder(ctx, studentId, append(parentIDs(parents), parent.ID))
 	})
 }
 
@@ -113,6 +136,22 @@ func (s *service) PatchParent(ctx context.Context, id uuid.UUID, input UpdatePar
 
 func (s *service) DeleteParent(ctx context.Context, studentId uuid.UUID, parentId uuid.UUID) error {
 	return s.repo.DeleteStudentParent(ctx, studentId, parentId)
+}
+
+// SetParentOrder changes the order of a student's parents. It needs all of them,
+// so that every parent has a place
+func (s *service) SetParentOrder(ctx context.Context, studentId uuid.UUID, parentIds []uuid.UUID) error {
+	return s.uow.Do(ctx, func(ctx context.Context) error {
+		student, err := s.GetStudent(ctx, studentId)
+		if err != nil {
+			return err
+		}
+		isMissing := func(id uuid.UUID) bool { return !slices.Contains(parentIds, id) }
+		if len(parentIds) != len(student.Parents) || slices.ContainsFunc(parentIDs(student.Parents), isMissing) {
+			return ErrParentMismatch
+		}
+		return s.repo.SetParentOrder(ctx, studentId, parentIds)
+	})
 }
 
 // StudentExists reports whether a student exists and isn't deleted
@@ -154,4 +193,8 @@ func (s *service) leave(ctx context.Context, studentId uuid.UUID) error {
 		}
 	}
 	return nil
+}
+
+func parentIDs(parents []Parent) []uuid.UUID {
+	return list.Map(parents, func(parent Parent) uuid.UUID { return parent.ID })
 }

@@ -54,23 +54,34 @@ func (q *Queries) CreateParent(ctx context.Context, arg CreateParentParams) (Stu
 
 const createStudent = `-- name: CreateStudent :one
 INSERT INTO
-  students.students (first_name, last_name, instrument, email)
+  students.students (
+    first_name,
+    last_name,
+    instrument,
+    email,
+    phone_number,
+    notes
+  )
 VALUES
   (
     $1,
     $2,
     $3,
-    $4
+    $4,
+    $5,
+    $6
   )
 RETURNING
   id
 `
 
 type CreateStudentParams struct {
-	FirstName  string  `json:"first_name"`
-	LastName   *string `json:"last_name"`
-	Instrument string  `json:"instrument"`
-	Email      *string `json:"email"`
+	FirstName   string  `json:"first_name"`
+	LastName    *string `json:"last_name"`
+	Instrument  string  `json:"instrument"`
+	Email       *string `json:"email"`
+	PhoneNumber *string `json:"phone_number"`
+	Notes       *string `json:"notes"`
 }
 
 // Inserts a new student and returns its id
@@ -80,6 +91,8 @@ func (q *Queries) CreateStudent(ctx context.Context, arg CreateStudentParams) (u
 		arg.LastName,
 		arg.Instrument,
 		arg.Email,
+		arg.PhoneNumber,
+		arg.Notes,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -204,6 +217,8 @@ SELECT
   s.last_name,
   s.instrument,
   s.email,
+  s.phone_number,
+  s.notes,
   s.created_at,
   cs.is_active
 FROM
@@ -215,13 +230,15 @@ WHERE
 `
 
 type GetStudentRow struct {
-	ID         uuid.UUID `json:"id"`
-	FirstName  string    `json:"first_name"`
-	LastName   *string   `json:"last_name"`
-	Instrument string    `json:"instrument"`
-	Email      *string   `json:"email"`
-	CreatedAt  time.Time `json:"created_at"`
-	IsActive   bool      `json:"is_active"`
+	ID          uuid.UUID `json:"id"`
+	FirstName   string    `json:"first_name"`
+	LastName    *string   `json:"last_name"`
+	Instrument  string    `json:"instrument"`
+	Email       *string   `json:"email"`
+	PhoneNumber *string   `json:"phone_number"`
+	Notes       *string   `json:"notes"`
+	CreatedAt   time.Time `json:"created_at"`
+	IsActive    bool      `json:"is_active"`
 }
 
 // Retrieves a single non-deleted student by ID
@@ -234,10 +251,62 @@ func (q *Queries) GetStudent(ctx context.Context, id uuid.UUID) (GetStudentRow, 
 		&i.LastName,
 		&i.Instrument,
 		&i.Email,
+		&i.PhoneNumber,
+		&i.Notes,
 		&i.CreatedAt,
 		&i.IsActive,
 	)
 	return i, err
+}
+
+const listParents = `-- name: ListParents :many
+SELECT
+  sp.student_id,
+  p.id, p.first_name, p.last_name, p.email, p.phone_number
+FROM
+  students.parents p
+  JOIN students.students_parents sp ON p.id = sp.parent_id
+ORDER BY
+  sp.student_id,
+  sp.sort_order,
+  sp.parent_id
+`
+
+type ListParentsRow struct {
+	StudentID   uuid.UUID `json:"student_id"`
+	ID          uuid.UUID `json:"id"`
+	FirstName   string    `json:"first_name"`
+	LastName    *string   `json:"last_name"`
+	Email       *string   `json:"email"`
+	PhoneNumber *string   `json:"phone_number"`
+}
+
+// Retrieves every student's parents, each student's primary contact first
+func (q *Queries) ListParents(ctx context.Context) ([]ListParentsRow, error) {
+	rows, err := q.db.Query(ctx, listParents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListParentsRow{}
+	for rows.Next() {
+		var i ListParentsRow
+		if err := rows.Scan(
+			&i.StudentID,
+			&i.ID,
+			&i.FirstName,
+			&i.LastName,
+			&i.Email,
+			&i.PhoneNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listParentsByStudent = `-- name: ListParentsByStudent :many
@@ -248,9 +317,12 @@ FROM
   JOIN students.students_parents sp ON p.id = sp.parent_id
 WHERE
   sp.student_id = $1
+ORDER BY
+  sp.sort_order,
+  sp.parent_id
 `
 
-// Retrieves parents for a specific student
+// Retrieves parents for a specific student, primary contact first
 func (q *Queries) ListParentsByStudent(ctx context.Context, studentID uuid.UUID) ([]StudentsParent, error) {
 	rows, err := q.db.Query(ctx, listParentsByStudent, studentID)
 	if err != nil {
@@ -284,6 +356,8 @@ SELECT
   s.last_name,
   s.instrument,
   s.email,
+  s.phone_number,
+  s.notes,
   s.created_at,
   cs.is_active
 FROM
@@ -298,13 +372,15 @@ ORDER BY
 `
 
 type ListStudentsRow struct {
-	ID         uuid.UUID `json:"id"`
-	FirstName  string    `json:"first_name"`
-	LastName   *string   `json:"last_name"`
-	Instrument string    `json:"instrument"`
-	Email      *string   `json:"email"`
-	CreatedAt  time.Time `json:"created_at"`
-	IsActive   bool      `json:"is_active"`
+	ID          uuid.UUID `json:"id"`
+	FirstName   string    `json:"first_name"`
+	LastName    *string   `json:"last_name"`
+	Instrument  string    `json:"instrument"`
+	Email       *string   `json:"email"`
+	PhoneNumber *string   `json:"phone_number"`
+	Notes       *string   `json:"notes"`
+	CreatedAt   time.Time `json:"created_at"`
+	IsActive    bool      `json:"is_active"`
 }
 
 // Retrieves all students ordered by name, grouped by active status
@@ -323,6 +399,8 @@ func (q *Queries) ListStudents(ctx context.Context) ([]ListStudentsRow, error) {
 			&i.LastName,
 			&i.Instrument,
 			&i.Email,
+			&i.PhoneNumber,
+			&i.Notes,
 			&i.CreatedAt,
 			&i.IsActive,
 		); err != nil {
@@ -334,6 +412,26 @@ func (q *Queries) ListStudents(ctx context.Context) ([]ListStudentsRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const setParentOrder = `-- name: SetParentOrder :exec
+UPDATE students.students_parents
+SET
+  sort_order = array_position($1::UUID[], parent_id)
+WHERE
+  student_id = $2
+  AND parent_id = ANY ($1::UUID[])
+`
+
+type SetParentOrderParams struct {
+	ParentIds []uuid.UUID `json:"parent_ids"`
+	StudentID uuid.UUID   `json:"student_id"`
+}
+
+// Puts a student's parents in the same order as the given ids
+func (q *Queries) SetParentOrder(ctx context.Context, arg SetParentOrderParams) error {
+	_, err := q.db.Exec(ctx, setParentOrder, arg.ParentIds, arg.StudentID)
+	return err
 }
 
 const updateParent = `-- name: UpdateParent :one
@@ -405,22 +503,34 @@ SET
   email = CASE
     WHEN $5::BOOLEAN THEN $6::TEXT
     ELSE email
+  END,
+  phone_number = CASE
+    WHEN $7::BOOLEAN THEN $8::TEXT
+    ELSE phone_number
+  END,
+  notes = CASE
+    WHEN $9::BOOLEAN THEN $10::TEXT
+    ELSE notes
   END
 WHERE
-  id = $7
+  id = $11
   AND deleted_at IS NULL
 RETURNING
   id
 `
 
 type UpdateStudentParams struct {
-	FirstName      *string   `json:"first_name"`
-	UpdateLastName bool      `json:"update_last_name"`
-	LastName       *string   `json:"last_name"`
-	Instrument     *string   `json:"instrument"`
-	UpdateEmail    bool      `json:"update_email"`
-	Email          *string   `json:"email"`
-	ID             uuid.UUID `json:"id"`
+	FirstName         *string   `json:"first_name"`
+	UpdateLastName    bool      `json:"update_last_name"`
+	LastName          *string   `json:"last_name"`
+	Instrument        *string   `json:"instrument"`
+	UpdateEmail       bool      `json:"update_email"`
+	Email             *string   `json:"email"`
+	UpdatePhoneNumber bool      `json:"update_phone_number"`
+	PhoneNumber       *string   `json:"phone_number"`
+	UpdateNotes       bool      `json:"update_notes"`
+	Notes             *string   `json:"notes"`
+	ID                uuid.UUID `json:"id"`
 }
 
 // Updates a student's information. Null leaves a required field as it is
@@ -432,6 +542,10 @@ func (q *Queries) UpdateStudent(ctx context.Context, arg UpdateStudentParams) (u
 		arg.Instrument,
 		arg.UpdateEmail,
 		arg.Email,
+		arg.UpdatePhoneNumber,
+		arg.PhoneNumber,
+		arg.UpdateNotes,
+		arg.Notes,
 		arg.ID,
 	)
 	var id uuid.UUID

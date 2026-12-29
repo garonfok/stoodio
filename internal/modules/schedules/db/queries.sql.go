@@ -708,6 +708,82 @@ func (q *Queries) ListScheduledLessonsBefore(ctx context.Context, startsBefore t
 	return items, nil
 }
 
+const listSchedules = `-- name: ListSchedules :many
+SELECT
+  s.id, s.student_id, s.day_of_week, s.start_time, s.timezone, s.duration_mins, s.lesson_format, s.starts_on, s.stops_on,
+  l.link AS default_online_link,
+  a.address_name,
+  a.line_1 AS address_line_1,
+  a.line_2 AS address_line_2,
+  a.locality AS address_locality,
+  a.administrative_area AS address_admin_area,
+  a.postal_code AS address_postal_code
+FROM
+  schedules.lesson_schedules s
+  LEFT JOIN schedules.default_online_link l ON l.schedule_id = s.id
+  LEFT JOIN schedules.default_address a ON a.schedule_id = s.id
+ORDER BY
+  s.day_of_week,
+  s.start_time
+`
+
+type ListSchedulesRow struct {
+	ID                int64                 `json:"id"`
+	StudentID         uuid.UUID             `json:"student_id"`
+	DayOfWeek         SchedulesDayOfWeek    `json:"day_of_week"`
+	StartTime         time.Time             `json:"start_time"`
+	Timezone          string                `json:"timezone"`
+	DurationMins      int32                 `json:"duration_mins"`
+	LessonFormat      SchedulesLessonFormat `json:"lesson_format"`
+	StartsOn          *time.Time            `json:"starts_on"`
+	StopsOn           *time.Time            `json:"stops_on"`
+	DefaultOnlineLink *string               `json:"default_online_link"`
+	AddressName       *string               `json:"address_name"`
+	AddressLine1      *string               `json:"address_line_1"`
+	AddressLine2      *string               `json:"address_line_2"`
+	AddressLocality   *string               `json:"address_locality"`
+	AddressAdminArea  *string               `json:"address_admin_area"`
+	AddressPostalCode *string               `json:"address_postal_code"`
+}
+
+// Retrieves everyone's recurring lesson schedules with the default location
+func (q *Queries) ListSchedules(ctx context.Context) ([]ListSchedulesRow, error) {
+	rows, err := q.db.Query(ctx, listSchedules)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSchedulesRow{}
+	for rows.Next() {
+		var i ListSchedulesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StudentID,
+			&i.DayOfWeek,
+			&i.StartTime,
+			&i.Timezone,
+			&i.DurationMins,
+			&i.LessonFormat,
+			&i.StartsOn,
+			&i.StopsOn,
+			&i.DefaultOnlineLink,
+			&i.AddressName,
+			&i.AddressLine1,
+			&i.AddressLine2,
+			&i.AddressLocality,
+			&i.AddressAdminArea,
+			&i.AddressPostalCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSchedulesByStudent = `-- name: ListSchedulesByStudent :many
 SELECT
   s.id, s.student_id, s.day_of_week, s.start_time, s.timezone, s.duration_mins, s.lesson_format, s.starts_on, s.stops_on,

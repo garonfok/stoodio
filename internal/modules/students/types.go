@@ -8,14 +8,16 @@ import (
 )
 
 type Student struct {
-	ID         uuid.UUID
-	FirstName  string
-	LastName   *string
-	Instrument string
-	Email      *string
-	IsActive   bool
-	Parents    []Parent // nil when listing students
-	CreatedAt  time.Time
+	ID          uuid.UUID
+	FirstName   string
+	LastName    *string
+	Instrument  string
+	Email       *string
+	PhoneNumber *string
+	Notes       *string
+	IsActive    bool
+	Parents     []Parent // the first is the primary contact
+	CreatedAt   time.Time
 }
 
 type Parent struct {
@@ -33,17 +35,21 @@ type StudentStatus struct {
 }
 
 type CreateStudentInput struct {
-	FirstName  string
-	LastName   *string
-	Instrument string
-	Email      *string
+	FirstName   string
+	LastName    *string
+	Instrument  string
+	Email       *string
+	PhoneNumber *string
+	Notes       *string
 }
 
 type UpdateStudentInput struct {
-	FirstName  optional.Optional[string]
-	LastName   optional.Optional[string]
-	Instrument optional.Optional[string]
-	Email      optional.Optional[string]
+	FirstName   optional.Optional[string]
+	LastName    optional.Optional[string]
+	Instrument  optional.Optional[string]
+	Email       optional.Optional[string]
+	PhoneNumber optional.Optional[string]
+	Notes       optional.Optional[string]
 }
 
 type CreateParentInput struct {
@@ -65,28 +71,34 @@ type UpdateParentInput struct {
 // ---------------------------------------------------------------------------
 
 type CreateStudentRequest struct {
-	FirstName  string  `json:"first_name"`
-	LastName   *string `json:"last_name"`
-	Instrument string  `json:"instrument"`
-	Email      *string `json:"email"`
+	FirstName   string  `json:"first_name"`
+	LastName    *string `json:"last_name"`
+	Instrument  string  `json:"instrument"`
+	Email       *string `json:"email"`
+	PhoneNumber *string `json:"phone_number"`
+	Notes       *string `json:"notes"`
 }
 
 type PatchStudentRequest struct {
-	FirstName  optional.Optional[string] `json:"first_name"`
-	LastName   optional.Optional[string] `json:"last_name"`
-	Instrument optional.Optional[string] `json:"instrument"`
-	Email      optional.Optional[string] `json:"email"`
+	FirstName   optional.Optional[string] `json:"first_name"`
+	LastName    optional.Optional[string] `json:"last_name"`
+	Instrument  optional.Optional[string] `json:"instrument"`
+	Email       optional.Optional[string] `json:"email"`
+	PhoneNumber optional.Optional[string] `json:"phone_number"`
+	Notes       optional.Optional[string] `json:"notes"`
 }
 
 type StudentResponse struct {
-	ID         uuid.UUID        `json:"id"`
-	FirstName  string           `json:"first_name"`
-	LastName   *string          `json:"last_name"`
-	Instrument string           `json:"instrument"`
-	Email      *string          `json:"email"`
-	IsActive   bool             `json:"is_active"`
-	Parents    []ParentResponse `json:"parents,omitzero"` // left out when listing students
-	CreatedAt  time.Time        `json:"created_at"`
+	ID          uuid.UUID        `json:"id"`
+	FirstName   string           `json:"first_name"`
+	LastName    *string          `json:"last_name"`
+	Instrument  string           `json:"instrument"`
+	Email       *string          `json:"email"`
+	PhoneNumber *string          `json:"phone_number"`
+	Notes       *string          `json:"notes"`
+	IsActive    bool             `json:"is_active"`
+	Parents     []ParentResponse `json:"parents"` // the first is the primary contact
+	CreatedAt   time.Time        `json:"created_at"`
 }
 
 type CreateParentRequest struct {
@@ -109,6 +121,10 @@ type ParentResponse struct {
 	LastName    *string   `json:"last_name"`
 	Email       *string   `json:"email"`
 	PhoneNumber *string   `json:"phone_number"`
+}
+
+type SetParentOrderRequest struct {
+	ParentIDs []uuid.UUID `json:"parent_ids"` // all of the student's parents, primary contact first
 }
 
 type SetStatusRequest struct {

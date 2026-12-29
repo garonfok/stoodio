@@ -25,6 +25,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /students/{id}", h.handleDeleteStudent)
 
 	mux.HandleFunc("POST /students/{id}/parents", h.handleCreateParent)
+	mux.HandleFunc("PUT /students/{id}/parents/order", h.handleSetParentOrder)
 	mux.HandleFunc("PATCH /parents/{parentId}", h.handlePatchParent)
 	mux.HandleFunc("DELETE /students/{studentId}/parents/{parentId}", h.handleDeleteParent)
 }
@@ -33,6 +34,9 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error, 
 	switch {
 	case errors.Is(err, ErrStudentNotFound), errors.Is(err, ErrParentNotFound):
 		http.Error(w, "Not found", http.StatusNotFound)
+
+	case errors.Is(err, ErrParentMismatch):
+		http.Error(w, err.Error(), http.StatusConflict)
 
 	default:
 		slog.ErrorContext(r.Context(), msg, "error", err)
@@ -144,6 +148,23 @@ func (h *Handler) handleCreateParent(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, r, http.StatusCreated, toParentResponse(parent))
 }
 
+func (h *Handler) handleSetParentOrder(w http.ResponseWriter, r *http.Request) {
+	studentId, ok := httpx.ReadUUID(w, r, "id", "student")
+	if !ok {
+		return
+	}
+	body, ok := httpx.ReadBody[SetParentOrderRequest](w, r)
+	if !ok {
+		return
+	}
+
+	if err := h.service.SetParentOrder(r.Context(), studentId, body.ParentIDs); err != nil {
+		h.writeError(w, r, err, "Failed to set parent order")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) handlePatchParent(w http.ResponseWriter, r *http.Request) {
 	parentId, ok := httpx.ReadUUID(w, r, "parentId", "parent")
 	if !ok {
@@ -181,14 +202,16 @@ func (h *Handler) handleDeleteParent(w http.ResponseWriter, r *http.Request) {
 
 func toStudentResponse(student Student) StudentResponse {
 	return StudentResponse{
-		ID:         student.ID,
-		FirstName:  student.FirstName,
-		LastName:   student.LastName,
-		Instrument: student.Instrument,
-		Email:      student.Email,
-		IsActive:   student.IsActive,
-		Parents:    list.Map(student.Parents, toParentResponse),
-		CreatedAt:  student.CreatedAt,
+		ID:          student.ID,
+		FirstName:   student.FirstName,
+		LastName:    student.LastName,
+		Instrument:  student.Instrument,
+		Email:       student.Email,
+		PhoneNumber: student.PhoneNumber,
+		Notes:       student.Notes,
+		IsActive:    student.IsActive,
+		Parents:     list.Map(student.Parents, toParentResponse),
+		CreatedAt:   student.CreatedAt,
 	}
 }
 

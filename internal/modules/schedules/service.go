@@ -19,6 +19,7 @@ type Service interface {
 	// Schedules
 	CreateSchedule(ctx context.Context, input CreateScheduleInput) (Schedule, error)
 	GetSchedule(ctx context.Context, id int64) (Schedule, error)
+	ListCurrentSchedules(ctx context.Context) ([]Schedule, error)
 	ListSchedulesByStudent(ctx context.Context, studentId uuid.UUID) ([]Schedule, error)
 	UpdateSchedule(ctx context.Context, input UpdateScheduleInput) (Schedule, error)
 	SetDefaultOnlineLink(ctx context.Context, scheduleId int64, link string) error
@@ -150,6 +151,33 @@ func (s *service) createFirstLessons(ctx context.Context, schedule Schedule) err
 
 func (s *service) GetSchedule(ctx context.Context, id int64) (Schedule, error) {
 	return s.repo.GetSchedule(ctx, id)
+}
+
+// ListCurrentSchedules lists active students' weekly schedules that haven't
+// stopped yet. Ones that haven't started yet are included
+func (s *service) ListCurrentSchedules(ctx context.Context) ([]Schedule, error) {
+	schedules, err := s.repo.ListSchedules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	activeIDs, err := s.students.ListActiveStudentIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	current := []Schedule{}
+	for _, schedule := range schedules {
+		location, err := loadLocation(schedule)
+		if err != nil {
+			return nil, err
+		}
+		today := calendarDate(s.now().In(location))
+		isStopped := schedule.StopsOn != nil && !schedule.StopsOn.After(today)
+		if !isStopped && slices.Contains(activeIDs, schedule.StudentID) {
+			current = append(current, schedule)
+		}
+	}
+	return current, nil
 }
 
 func (s *service) ListSchedulesByStudent(ctx context.Context, studentId uuid.UUID) ([]Schedule, error) {
@@ -840,10 +868,10 @@ func (s *service) CancelFutureLessons(ctx context.Context, studentId uuid.UUID, 
 	})
 }
 
-// CancelLessonsOnLeave cancels a student's upcoming lessons when they leave. It
-// doesn't stop their weekly schedules, so those carry on if they come back
+// CancelLessonsOnLeave cancels a student's upcoming lessons and stops their
+// weekly schedules when they leave. If they come back, they need a new schedule
 func (s *service) CancelLessonsOnLeave(ctx context.Context, studentId uuid.UUID) error {
-	_, err := s.repo.UpdateLessonStatusByStudent(ctx, studentId, s.now(), LSScheduled, LSCancelledByStudent)
+	_, err := s.CancelFutureLessons(ctx, studentId, s.now(), CancelledByStudent)
 	return err
 }
 
