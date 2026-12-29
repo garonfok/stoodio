@@ -1,39 +1,39 @@
 <script lang="ts">
 import { reactive } from 'vue'
 
-// Notes that aren't saved yet, by lesson id. They're kept here so that opening
-// another lesson or page doesn't lose them
-const drafts = reactive(new Map<number, string>())
+// Notes that aren't saved yet, by draftKey. They're kept here so that opening
+// another lesson, student or page doesn't lose them
+const drafts = reactive(new Map<string, string>())
 </script>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { IconCheck } from '@tabler/icons-vue'
-import { updateLesson, type Lesson } from './api'
 
 const props = defineProps<{
-  lesson: Lesson
-  /** Fetches the lesson again. */
-  reload: () => Promise<void>
+  /** Says whose notes these are, like lesson-12. */
+  draftKey: string
+  saved: string | null
+  placeholder: string
+  /** Saves the notes and loads them again. Null clears them. */
+  save: (notes: string | null) => Promise<void>
 }>()
 
 const status = ref<'idle' | 'saving' | 'saved' | 'failed'>('idle')
 watch(
-  () => props.lesson.id,
+  () => props.draftKey,
   () => (status.value = 'idle'),
 )
 
-const saved = computed(() => props.lesson.notes ?? '')
-
 const text = computed({
-  get: () => drafts.get(props.lesson.id) ?? saved.value,
+  get: () => drafts.get(props.draftKey) ?? props.saved ?? '',
   set: (value) => {
-    if (value === saved.value) drafts.delete(props.lesson.id)
-    else drafts.set(props.lesson.id, value)
+    if (value === (props.saved ?? '')) drafts.delete(props.draftKey)
+    else drafts.set(props.draftKey, value)
     status.value = 'idle'
   },
 })
-const isChanged = computed(() => text.value !== saved.value)
+const isChanged = computed(() => text.value !== (props.saved ?? ''))
 
 const message = computed(() => {
   if (status.value === 'saving') return 'Saving…'
@@ -42,32 +42,30 @@ const message = computed(() => {
   return status.value === 'saved' ? 'Saved' : ''
 })
 
-async function save() {
-  const { id } = props.lesson
-  const notes = text.value.trim()
+async function onSubmit() {
+  const key = props.draftKey
   status.value = 'saving'
   let result: 'saved' | 'failed' = 'saved'
   try {
-    await updateLesson(id, { notes: notes || null })
-    await props.reload()
-    drafts.delete(id)
+    await props.save(text.value.trim() || null)
+    drafts.delete(key)
   } catch (error) {
     console.error(error)
     result = 'failed'
   }
-  // Another lesson may be open by now
-  if (id === props.lesson.id) status.value = result
+  // Another lesson or student may be open by now
+  if (key === props.draftKey) status.value = result
 }
 </script>
 
 <template>
-  <form @submit.prevent="save">
+  <form @submit.prevent="onSubmit">
     <label>
       <span class="title">Notes</span>
       <textarea
         v-model="text"
         rows="4"
-        placeholder="What you worked on, and what to practice"
+        :placeholder="placeholder"
         :class="{ changed: isChanged }"
         :readonly="status === 'saving'"
       />

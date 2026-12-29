@@ -152,6 +152,10 @@
   pointer-events: auto;
 }
 
+.modal-wide {
+  width: min(840px, 100%);
+}
+
 .modal-header {
   margin-bottom: 12px;
 }

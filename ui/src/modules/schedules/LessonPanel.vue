@@ -11,6 +11,7 @@ import {
   IconVideo,
   IconX,
 } from '@tabler/icons-vue'
+import NotesForm from '../../components/NotesForm.vue'
 import { formatDay, formatShortDay, formatTime, toTimeInput } from '../../lib/dates'
 import type { Student } from '../students/api'
 import { addressRest, addressTitle, mapsUrl, shortLink } from './address'
@@ -19,6 +20,7 @@ import {
   listStudentLessons,
   listStudentSchedules,
   reopenLesson,
+  updateLesson,
   type DayOfWeek,
   type Lesson,
   type Schedule,
@@ -27,7 +29,6 @@ import CancelFutureDialog from './CancelFutureDialog.vue'
 import CancelMenu from './CancelMenu.vue'
 import DeleteLessonDialog from './DeleteLessonDialog.vue'
 import LessonForm, { type SavedLesson } from './LessonForm.vue'
-import LessonNotes from './LessonNotes.vue'
 import {
   CANCEL_REASONS,
   hasStarted,
@@ -141,6 +142,11 @@ function onSaved(lesson: SavedLesson) {
 function onFutureCancelled() {
   dialog.value = undefined
   void props.reload()
+}
+
+async function saveNotes(notes: string | null) {
+  await updateLesson(props.lesson.id, { notes })
+  await props.reload()
 }
 </script>
 
@@ -256,7 +262,12 @@ function onFutureCancelled() {
       </li>
     </ul>
 
-    <LessonNotes :lesson="lesson" :reload="reload" />
+    <NotesForm
+      :draft-key="`lesson-${lesson.id}`"
+      :saved="lesson.notes"
+      placeholder="What you worked on, and what to practice"
+      :save="saveNotes"
+    />
 
     <section class="previous">
       <h3>Previous lesson notes</h3>

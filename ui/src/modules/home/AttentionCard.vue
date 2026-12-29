@@ -11,7 +11,7 @@ import PanelCard from '../../components/PanelCard.vue'
 import { formatDate, formatMonth, formatShortDay, formatTime } from '../../lib/dates'
 import { formatCents, plural } from '../../lib/format'
 import type { Payment } from '../payments/api'
-import BillingProfileDialog from '../payments/BillingProfileDialog.vue'
+import BillingDialog from '../payments/BillingDialog.vue'
 import SettlePaymentDialog from '../payments/SettlePaymentDialog.vue'
 import { createLessonsForMonth, type Lesson } from '../schedules/api'
 import LessonLocationDialog from '../schedules/LessonLocationDialog.vue'
@@ -165,7 +165,7 @@ const items = computed(() => [
     </ul>
   </PanelCard>
 
-  <BillingProfileDialog
+  <BillingDialog
     v-if="dialog?.kind === 'profile'"
     :student-id="dialog.studentId"
     :student-name="nameOf(dialog.studentId)"

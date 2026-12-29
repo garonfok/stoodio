@@ -10,24 +10,18 @@ export interface SavedLesson {
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { IconMapPin, IconVideo } from '@tabler/icons-vue'
-import DateField from '../../components/DateField.vue'
 import FormDialog from '../../components/FormDialog.vue'
-import { parseDateInput, toDateInput, toTimeInput } from '../../lib/dates'
 import { fullName, type Student } from '../students/api'
+import { addLesson } from './addLesson'
 import { addressRest, addressTitle, shortLink, toAddress, toAddressInput } from './address'
 import AddressFields from './AddressFields.vue'
-import {
-  createLesson,
-  createSchedule,
-  listStudentLessons,
-  updateLesson,
-  type DayOfWeek,
-  type Lesson,
-  type LessonChanges,
-} from './api'
+import { listStudentLessons, updateLesson, type Lesson, type LessonChanges } from './api'
 import { findPrevious, hasStarted, locationOf, startOf } from './lessons'
+import LessonTimeFields from './LessonTimeFields.vue'
+import { useLessonTime } from './useLessonTime'
 
 const props = defineProps<{
+  /** Who the lesson can be with. If there's only one, there's nothing to choose. */
   students: Student[]
   now: Date
   /** The lesson to edit. Leave it out to add one. */
@@ -49,15 +43,24 @@ const initialStart = editing ? startOf(editing) : (props.startsAt ?? props.now)
 const studentId = ref(
   editing?.student_id ?? props.studentId ?? activeStudents.value[0]?.id ?? '',
 )
-const date = ref(toDateInput(initialStart))
-const time = ref(toTimeInput(initialStart))
-const duration = ref(editing?.duration_mins ?? 60)
+const { date, time, duration, dateError, timeError, readStart } = useLessonTime(
+  initialStart,
+  editing?.duration_mins,
+  !!editing,
+)
 const online = ref(editing?.lesson_format === 'online')
 const includeFuture = ref(false)
 
 const studentName = computed(() => {
   const student = props.students.find(({ id }) => id === studentId.value)
   return student ? fullName(student) : 'Deleted student'
+})
+
+/** Whether it's already decided who the lesson is with. */
+const isFixed = !!editing || props.students.length === 1
+const title = computed(() => {
+  const action = editing ? 'Edit lesson' : 'Add lesson'
+  return isFixed ? `${action} with ${studentName.value}` : action
 })
 
 // ---------------------------------------------------------------------------
@@ -149,64 +152,16 @@ const chosenAddress = () =>
 // Saving
 // ---------------------------------------------------------------------------
 
-const dateError = ref('')
-const timeError = ref('')
-watch([date, time], () => {
-  dateError.value = ''
-  timeError.value = ''
-})
-
-const DAY_KEYS: DayOfWeek[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
-
-/** When the lesson starts, or null if the date or time isn't allowed. */
-function readStart() {
-  const day = parseDateInput(date.value)
-  if (!day) {
-    dateError.value = 'Enter a date as YYYY/MM/DD, like 2027/01/06.'
-    return null
-  }
-  const [hours, minutes] = time.value.split(':').map(Number)
-  day.setHours(hours, minutes)
-  const isMoved = !editing || day.getTime() !== initialStart.getTime()
-  if (isMoved && day <= new Date()) {
-    timeError.value = "Choose a time that hasn't passed. Lessons are added in advance."
-    return null
-  }
-  return day
-}
-
-async function add(start: Date) {
-  const common = {
-    student_id: studentId.value,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    duration_mins: duration.value,
-    lesson_format: online.value ? 'online' : 'in_person',
-  } as const
-  const newLink = online.value ? chosenLink() : null
-  const newAddress = online.value ? null : chosenAddress()
-
-  if (!includeFuture.value) {
-    return createLesson({
-      ...common,
-      scheduled_date: start.toISOString(),
-      online_link: newLink,
-      address: newAddress,
-    })
-  }
-
-  const schedule = await createSchedule({
-    ...common,
-    day_of_week: DAY_KEYS[start.getDay()],
-    start_time: time.value,
-    starts_on: toDateInput(start).replaceAll('/', '-'),
-    default_online_link: newLink,
-    default_address: newAddress,
+const add = (startsAt: Date) =>
+  addLesson({
+    studentId: studentId.value,
+    startsAt,
+    duration: duration.value,
+    weekly: includeFuture.value,
+    link: online.value ? chosenLink() : null,
+    address: online.value ? null : chosenAddress(),
+    online: online.value,
   })
-  // It's saved now, so a problem here shouldn't look like it wasn't
-  const lessons = await listStudentLessons(studentId.value).catch((): Lesson[] => [])
-  // The list is newest first, so the last one is the schedule's first lesson
-  return lessons.filter((l) => l.schedule_id === schedule.id).at(-1)
-}
 
 async function edit(lesson: Lesson, start: Date) {
   const changes: LessonChanges = {}
@@ -244,14 +199,14 @@ async function save() {
 
 <template>
   <FormDialog
-    :title="editing ? `Edit lesson with ${studentName}` : 'Add lesson'"
+    :title="title"
     :submit-label="editing ? 'Save' : 'Add lesson'"
     required-note
     :submit="save"
     @close="$emit('close')"
     @saved="$emit('saved', result)"
   >
-    <label v-if="!editing" class="field">
+    <label v-if="!isFixed" class="field">
       <span class="required">Student</span>
       <select v-model="studentId" required data-autofocus>
         <option v-for="student in activeStudents" :key="student.id" :value="student.id">
@@ -260,28 +215,13 @@ async function save() {
       </select>
     </label>
 
-    <DateField v-model="date" label="Date" :error="dateError" />
-
-    <div class="halves">
-      <label class="field">
-        <span class="required">Starts at</span>
-        <input v-model="time" type="time" required />
-      </label>
-      <label class="field">
-        <span class="required">Length</span>
-        <span class="length">
-          <input
-            v-model.number="duration"
-            type="number"
-            inputmode="numeric"
-            min="1"
-            required
-          />
-          <span>min</span>
-        </span>
-      </label>
-    </div>
-    <p v-if="timeError" class="error" role="alert">{{ timeError }}</p>
+    <LessonTimeFields
+      v-model:date="date"
+      v-model:time="time"
+      v-model:duration="duration"
+      :date-error="dateError"
+      :time-error="timeError"
+    />
 
     <fieldset>
       <legend>Where</legend>
@@ -379,35 +319,6 @@ async function save() {
 </template>
 
 <style scoped>
-.halves {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.length {
-  position: relative;
-}
-
-.length input {
-  padding-right: 44px;
-}
-
-.length span {
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  color: var(--text-muted);
-  pointer-events: none;
-  transform: translateY(-50%);
-}
-
-.error {
-  margin-top: -8px;
-  color: var(--text-strong);
-  font-size: 12px;
-}
-
 .options {
   display: flex;
   gap: 20px;

@@ -7,13 +7,27 @@ import PageHeader from './components/PageHeader.vue'
 import HomePage from './modules/home/HomePage.vue'
 import ReportsPage from './modules/reports/ReportsPage.vue'
 import LessonsPage from './modules/schedules/LessonsPage.vue'
+import StudentsPage from './modules/students/StudentsPage.vue'
 
 const active = ref('Home')
 const opened = ref(false)
 
+/** Changes with every click in the menu, so Students goes back to the list. */
+const visit = ref(0)
+/** The student to show lessons for, or undefined for all of them. */
+const lessonsOf = ref<string>()
+
 function navigate(label: string) {
   active.value = label
   opened.value = false
+  visit.value++
+  lessonsOf.value = undefined
+}
+
+function openLessons(studentId: string) {
+  navigate('Lessons')
+  lessonsOf.value = studentId
+  window.scrollTo(0, 0)
 }
 </script>
 
@@ -46,7 +60,12 @@ function navigate(label: string) {
     </Drawer>
 
     <HomePage v-if="active === 'Home'" />
-    <LessonsPage v-else-if="active === 'Lessons'" />
+    <LessonsPage v-else-if="active === 'Lessons'" :initial-student-id="lessonsOf" />
+    <StudentsPage
+      v-else-if="active === 'Students'"
+      :key="visit"
+      @open-lessons="openLessons"
+    />
     <ReportsPage v-else-if="active === 'Reports'" />
     <main v-else class="placeholder">
       <PageHeader :title="active" subtitle="This page isn't built yet." />

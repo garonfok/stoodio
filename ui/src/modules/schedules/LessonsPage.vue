@@ -15,6 +15,11 @@ import MonthCalendar from './MonthCalendar.vue'
 import { useLessons } from './useLessons'
 import WeekCalendar from './WeekCalendar.vue'
 
+const props = defineProps<{
+  /** Whose lessons to show first. Leave it out for everyone's. */
+  initialStudentId?: string
+}>()
+
 const {
   range,
   date,
@@ -33,7 +38,7 @@ const {
 } = useLessons()
 
 const view = ref<View>('calendar')
-const studentId = ref('all')
+const studentId = ref(props.initialStudentId ?? 'all')
 const showCancelled = ref(true)
 
 const query = { getInitialValueInEffect: false }

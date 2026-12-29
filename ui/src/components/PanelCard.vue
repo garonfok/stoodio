@@ -9,6 +9,7 @@ defineProps<{ title: string; tag?: string; note?: string }>()
         <h2>{{ title }}</h2>
         <span v-if="tag" class="tag">{{ tag }}</span>
         <span v-if="note" class="note">{{ note }}</span>
+        <div v-if="$slots.actions" class="actions"><slot name="actions" /></div>
       </div>
       <slot name="header" />
     </div>
@@ -26,7 +27,7 @@ defineProps<{ title: string; tag?: string; note?: string }>()
 }
 
 .header {
-  padding: 10px 10px 12px;
+  padding: 10px 14px 12px;
 }
 
 .title {
@@ -45,6 +46,13 @@ defineProps<{ title: string; tag?: string; note?: string }>()
   margin-left: auto;
   color: var(--text-muted);
   font-size: 12px;
+}
+
+.actions {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-left: auto;
 }
 
 .body {

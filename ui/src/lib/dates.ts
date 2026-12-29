@@ -49,6 +49,11 @@ export const formatDay = format({ weekday: 'long', month: 'long', day: 'numeric'
 export const formatShortDay = format({ weekday: 'short', month: 'short', day: 'numeric' })
 /** Dec 29 */
 export const formatDate = format({ month: 'short', day: 'numeric' })
+/** Adds the year to a date so far away that it could be mistaken for another year's. */
+export function withYear(text: string, date: Date, now: Date) {
+  const isObvious = Math.abs(date.getTime() - now.getTime()) < 330 * 24 * 60 * 60_000
+  return isObvious ? text : `${text}, ${date.getFullYear()}`
+}
 /** December */
 export const formatMonth = format({ month: 'long' })
 /** Dec */
@@ -64,5 +69,7 @@ export const formatFullDay = format({
 })
 /** Tue */
 export const formatWeekday = format({ weekday: 'short' })
+/** Tuesday */
+export const formatLongWeekday = format({ weekday: 'long' })
 /** 4 PM */
 export const formatHour = format({ hour: 'numeric' })

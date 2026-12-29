@@ -41,9 +41,12 @@ export type DayOfWeek = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat'
 /** A weekly lesson time. */
 export interface Schedule {
   id: number
+  student_id: string
   day_of_week: DayOfWeek
-  /** Like 16:30. */
+  /** Like 16:30, in its own timezone. */
   start_time: string
+  timezone: string
+  duration_mins: number
   /** The first day without a lesson, or null if it hasn't been stopped. */
   stops_on: string | null
 }
@@ -119,6 +122,10 @@ export const getLesson = (id: number) => getJson<Lesson>(`/lessons/${id}`)
 export const listStudentLessons = (studentId: string) =>
   getJson<Lesson[]>(`/students/${studentId}/lessons`)
 
+/** Active students' weekly lesson times that haven't been stopped. */
+export const listCurrentSchedules = () => getJson<Schedule[]>('/schedules')
+
+/** Includes stopped ones. */
 export const listStudentSchedules = (studentId: string) =>
   getJson<Schedule[]>(`/students/${studentId}/schedules`)
 

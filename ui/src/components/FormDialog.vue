@@ -6,6 +6,8 @@ const props = defineProps<{
   title: string
   submitLabel: string
   closeLabel?: string
+  /** Room for two columns. */
+  wide?: boolean
   /** For something that can't be undone. */
   danger?: boolean
   /** Explains the * on required fields. */
@@ -35,7 +37,13 @@ async function onSubmit() {
 </script>
 
 <template>
-  <Modal opened :title="title" :with-close-button="false" @close="$emit('close')">
+  <Modal
+    opened
+    :title="title"
+    :with-close-button="false"
+    :class-names="wide ? { content: 'modal modal-wide' } : undefined"
+    @close="$emit('close')"
+  >
     <form @submit.prevent="onSubmit">
       <slot />
       <p v-if="error" class="error" role="alert">{{ error }}</p>
