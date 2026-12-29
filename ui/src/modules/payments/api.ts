@@ -22,7 +22,7 @@ export interface Payment {
   voided_at: string | null
 }
 
-export type ChargeKind = 'lesson_occurrence' | 'late_fee' | 'manual_adjustment'
+export type ChargeKind = 'lesson_occurrence' | 'manual_adjustment'
 
 export interface Charge {
   id: string
@@ -167,7 +167,7 @@ export const voidPayment = (id: string) =>
 
 export type NewCharge = Pick<
   Charge,
-  'student_id' | 'amount_cents' | 'description' | 'source_type' | 'charge_date'
+  'student_id' | 'amount_cents' | 'description' | 'charge_date'
 >
 
 /** Lessons are charged by the API. Sending the same key twice only charges once. */

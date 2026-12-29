@@ -112,7 +112,6 @@ const totals = computed(() => {
 const NOUNS: Record<ChargeKind | 'all', string> = {
   all: 'charges',
   lesson_occurrence: 'charges for lessons',
-  late_fee: 'late fees',
   manual_adjustment: 'other charges',
 }
 const noneText = computed(() => {

@@ -12,21 +12,13 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: []; saved: [charge: Charge] }>()
 
-const LATE_FEE = 'Late payment fee'
-
 const isFixed = props.accounts.length === 1
 const studentId = ref(isFixed ? props.accounts[0].studentId : '')
 const account = computed(() =>
   props.accounts.find((option) => option.studentId === studentId.value),
 )
 
-const kind = ref<'manual_adjustment' | 'late_fee'>('manual_adjustment')
 const description = ref('')
-watch(kind, () => {
-  if (kind.value === 'late_fee') description.value ||= LATE_FEE
-  else if (description.value === LATE_FEE) description.value = ''
-})
-
 const amount = ref<number | ''>('')
 const amountCents = computed(() => Math.round(Number(amount.value) * 100))
 
@@ -48,7 +40,6 @@ async function save() {
       student_id: studentId.value,
       amount_cents: amountCents.value,
       description: description.value.trim(),
-      source_type: kind.value,
       charge_date: toApiDate(day),
     },
     key,
@@ -84,13 +75,6 @@ async function save() {
     <p v-if="account">
       {{ account.firstName }} {{ describeStanding(account.balance.balance_cents) }}.
     </p>
-    <label class="field">
-      <span class="required">Kind</span>
-      <select v-model="kind" required>
-        <option value="manual_adjustment">Something else</option>
-        <option value="late_fee">Late fee</option>
-      </select>
-    </label>
     <label class="field">
       <span class="required">What it's for</span>
       <input

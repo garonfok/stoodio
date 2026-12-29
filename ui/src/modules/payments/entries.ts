@@ -38,7 +38,6 @@ export const paidBy = (method: Method) =>
 /** What a charge can be for. */
 export const KINDS: Record<ChargeKind, string> = {
   lesson_occurrence: 'Lessons',
-  late_fee: 'Late fees',
   manual_adjustment: 'Other',
 }
 
