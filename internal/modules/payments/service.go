@@ -324,9 +324,6 @@ func (s *service) VoidPayment(ctx context.Context, id uuid.UUID) (Payment, error
 // AddCharge adds a charge by hand. Sending the same idempotency key again
 // returns the first charge
 func (s *service) AddCharge(ctx context.Context, input AddChargeInput) (Charge, error) {
-	if input.SourceType == CSLesson {
-		return Charge{}, ErrInvalidChargeSource
-	}
 	if err := s.checkStudentExists(ctx, input.StudentID); err != nil {
 		return Charge{}, err
 	}
@@ -335,7 +332,7 @@ func (s *service) AddCharge(ctx context.Context, input AddChargeInput) (Charge, 
 		StudentID:   input.StudentID,
 		AmountCents: input.AmountCents,
 		Description: input.Description,
-		SourceType:  input.SourceType,
+		SourceType:  CSManualAdjustment,
 		SourceID:    input.IdempotencyKey.String(),
 		ChargeDate:  input.ChargeDate,
 	})
@@ -343,7 +340,7 @@ func (s *service) AddCharge(ctx context.Context, input AddChargeInput) (Charge, 
 		return charge, err
 	}
 
-	charge, err = s.repo.GetActiveChargeBySource(ctx, input.SourceType, input.IdempotencyKey.String())
+	charge, err = s.repo.GetActiveChargeBySource(ctx, CSManualAdjustment, input.IdempotencyKey.String())
 	if err != nil {
 		return Charge{}, err
 	}

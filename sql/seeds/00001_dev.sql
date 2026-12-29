@@ -21,7 +21,7 @@
 --   02 Amara        paid up; two parents, shared with Julian
 --   03 Julian       check still pending; the same check voided once
 --   04 Hiroshi      inactive; billing profile deleted, history kept
---   05 Theo         owes money; no-show, late fee, no preferred method
+--   05 Theo         owes money; no-show, recital fee, no preferred method
 --   06 Priya        two lessons a week; voided and extra charges
 --   07 Bartholomew  very long name; a past lesson nobody marked
 --   08 Sofía        accents; duplicate payment refunded
@@ -586,7 +586,7 @@ SELECT
 FROM
   (
     VALUES
-      ('01900000-0000-7000-8000-000000000005', 1500, 'Late payment fee', 'late_fee', FALSE),
+      ('01900000-0000-7000-8000-000000000005', 1500, 'Recital fee', 'manual_adjustment', FALSE),
       ('01900000-0000-7000-8000-000000000006', 2450, 'Sheet music: 24 Italian Songs and Arias', 'manual_adjustment', TRUE),
       ('01900000-0000-7000-8000-000000000006', 2450, 'Sheet music: 24 Italian Songs and Arias', 'manual_adjustment', FALSE)
   ) AS v (student_id, amount_cents, description, source_type, is_voided)

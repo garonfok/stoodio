@@ -17,5 +17,4 @@ var (
 	ErrInvalidNewPaymentStatus     = errors.New("a new payment must be pending or cleared")
 	ErrInvalidPaymentMethodDetails = errors.New("details don't match the payment method")
 	ErrInvalidDateRange            = errors.New("end must be after start")
-	ErrInvalidChargeSource         = errors.New("lessons are charged when they're completed")
 )

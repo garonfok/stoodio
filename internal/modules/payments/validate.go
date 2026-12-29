@@ -92,7 +92,6 @@ func (r AddChargeRequest) Validate() error {
 		checkStudentID(r.StudentID),
 		checkAmount(r.AmountCents),
 		checkDescription(r.Description),
-		checkChargeSource(r.SourceType),
 		checkChargeDate(r.ChargeDate),
 	)
 }
@@ -158,15 +157,6 @@ func checkPaymentStatus(status PaymentStatus) error {
 		return nil
 	default:
 		return fmt.Errorf("unknown payment status: %q", status)
-	}
-}
-
-func checkChargeSource(source ChargeSource) error {
-	switch source {
-	case CSLesson, CSLateFee, CSManualAdjustment:
-		return nil
-	default:
-		return fmt.Errorf("unknown charge source: %q", source)
 	}
 }
 

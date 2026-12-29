@@ -32,7 +32,6 @@ type ChargeSource string
 
 const (
 	CSLesson           ChargeSource = "lesson_occurrence"
-	CSLateFee          ChargeSource = "late_fee"
 	CSManualAdjustment ChargeSource = "manual_adjustment"
 )
 
@@ -201,13 +200,12 @@ type RecordPaymentInput struct {
 	ReceivedAt        *time.Time // nil means now
 }
 
-// AddChargeInput is for anything except a lesson, such as a late fee or books
+// AddChargeInput is for anything except a lesson, such as books
 type AddChargeInput struct {
 	IdempotencyKey uuid.UUID
 	StudentID      uuid.UUID
 	AmountCents    int64
 	Description    string
-	SourceType     ChargeSource
 	ChargeDate     time.Time
 }
 
@@ -318,11 +316,10 @@ type ReceivedResponse struct {
 }
 
 type AddChargeRequest struct {
-	StudentID   uuid.UUID    `json:"student_id"`
-	AmountCents int64        `json:"amount_cents"`
-	Description string       `json:"description"`
-	SourceType  ChargeSource `json:"source_type"`
-	ChargeDate  string       `json:"charge_date"`
+	StudentID   uuid.UUID `json:"student_id"`
+	AmountCents int64     `json:"amount_cents"`
+	Description string    `json:"description"`
+	ChargeDate  string    `json:"charge_date"`
 }
 
 type ReplaceChargeRequest struct {

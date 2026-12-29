@@ -31,7 +31,7 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error, 
 		http.Error(w, err.Error(), http.StatusConflict)
 
 	case errors.Is(err, ErrInvalidPaymentMethodDetails), errors.Is(err, ErrInvalidNewPaymentStatus),
-		errors.Is(err, ErrInvalidChargeSource), errors.Is(err, ErrInvalidDateRange):
+		errors.Is(err, ErrInvalidDateRange):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 
 	default:
@@ -387,7 +387,6 @@ func (h *Handler) handleAddCharge(w http.ResponseWriter, r *http.Request) {
 		StudentID:      body.StudentID,
 		AmountCents:    body.AmountCents,
 		Description:    body.Description,
-		SourceType:     body.SourceType,
 		ChargeDate:     chargeDate,
 	})
 	if err != nil {
