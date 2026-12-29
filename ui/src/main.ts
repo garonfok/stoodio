@@ -10,6 +10,7 @@ import '@fontsource/poppins/500.css'
 import '@fontsource/poppins/600.css'
 import './styles/base.css'
 import './styles/mantine.css'
+import './styles/table.css'
 
 createApp({
   render: () => h(HeadlessMantineProvider, { theme }, () => h(App)),

@@ -30,6 +30,12 @@ export function parseDateInput(text: string) {
   return date.getMonth() === month - 1 ? date : null
 }
 
+/** 2027-01-06, which is how the API sends a day without a time. */
+export const toApiDate = (date: Date) => toDateInput(date).replaceAll('/', '-')
+
+/** Midnight on a day from the API. */
+export const parseApiDate = (text: string) => parseDateInput(text.replaceAll('-', '/'))!
+
 /** 16:30, for a time input. */
 export const toTimeInput = (date: Date) =>
   [date.getHours(), date.getMinutes()]

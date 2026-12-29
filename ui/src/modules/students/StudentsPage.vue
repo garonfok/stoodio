@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useMediaQuery } from '@mantine-vue/hooks'
-import { IconPlus, IconSearch } from '@tabler/icons-vue'
+import { IconPlus } from '@tabler/icons-vue'
 import PageHeader from '../../components/PageHeader.vue'
+import SearchField from '../../components/SearchField.vue'
 import SegmentedControl from '../../components/SegmentedControl.vue'
 import { plural } from '../../lib/format'
 import AddStudentDialog, { type AddedStudent } from './AddStudentDialog.vue'
@@ -12,6 +13,10 @@ import StudentsList from './StudentsList.vue'
 import StudentsTable from './StudentsTable.vue'
 import { useStudents } from './useStudents'
 
+const props = defineProps<{
+  /** Whose page to open first. Leave it out for the list. */
+  initialStudentId?: string
+}>()
 defineEmits<{ openLessons: [studentId: string] }>()
 
 const { data, failed, load } = useStudents()
@@ -56,7 +61,9 @@ const others = computed(() => {
 
 const isAdding = ref(false)
 /** The student whose page is open. */
-const opened = ref<AddedStudent>()
+const opened = ref<AddedStudent | undefined>(
+  props.initialStudentId ? { id: props.initialStudentId } : undefined,
+)
 
 function open(student: AddedStudent) {
   isAdding.value = false
@@ -93,15 +100,12 @@ function close() {
     </div>
 
     <div class="toolbar">
-      <label class="search field">
-        <IconSearch :size="15" :stroke="1.75" />
-        <input
-          v-model="query"
-          type="search"
-          aria-label="Search students"
-          placeholder="Name, parent or instrument"
-        />
-      </label>
+      <SearchField
+        v-model="query"
+        class="search"
+        label="Search students"
+        placeholder="Name, parent or instrument"
+      />
       <SegmentedControl v-model="status" label="Status" :options="STATUSES" />
     </div>
 
@@ -164,27 +168,7 @@ main {
 }
 
 .search {
-  position: relative;
   width: 300px;
-}
-
-.search svg {
-  position: absolute;
-  top: 50%;
-  left: 9px;
-  color: var(--text-muted);
-  pointer-events: none;
-  transform: translateY(-50%);
-}
-
-.search input {
-  height: 28px;
-  padding-left: 30px;
-}
-
-.search input::placeholder {
-  color: #8f8f8f;
-  opacity: 1;
 }
 
 .empty {
@@ -204,11 +188,6 @@ main {
 
   .toolbar > * {
     width: 100%;
-  }
-
-  .search input {
-    height: 44px;
-    padding-left: 36px;
   }
 }
 </style>

@@ -18,6 +18,8 @@ import WeekCalendar from './WeekCalendar.vue'
 const props = defineProps<{
   /** Whose lessons to show first. Leave it out for everyone's. */
   initialStudentId?: string
+  /** The lesson to open first, if there is one. */
+  initialLesson?: Lesson
 }>()
 
 const {
@@ -35,7 +37,7 @@ const {
   change,
   nameOf,
   instrumentOf,
-} = useLessons()
+} = useLessons(props.initialLesson)
 
 const view = ref<View>('calendar')
 const studentId = ref(props.initialStudentId ?? 'all')

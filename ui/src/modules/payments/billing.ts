@@ -35,18 +35,21 @@ export async function getBilling(studentId: string): Promise<Billing | undefined
 export const preferredMethod = ({ profile, methods }: Billing) =>
   methods.find((method) => method.id === profile.preferred_payment_method_id)
 
-/** Venmo, @priya-r */
-export function describeMethod({ method, ...details }: PaymentMethod) {
-  const { zelle, paypal_handle, venmo_username } = details
+/** Where to find someone on a payment app, like @priya-r on Venmo. */
+export function describeAccount({ zelle, paypal_handle, venmo_username }: MethodDetails) {
   const phone = zelle?.phone_number && formatPhone(zelle.phone_number)
-  const account =
+  return (
     phone ||
     zelle?.email ||
     zelle?.tag ||
     paypal_handle ||
     (venmo_username && `@${venmo_username}`)
-  return [METHODS[method], account].filter(Boolean).join(', ')
+  )
 }
+
+/** Venmo, @priya-r */
+export const describeMethod = (method: PaymentMethod) =>
+  [METHODS[method.method], describeAccount(method)].filter(Boolean).join(', ')
 
 // ---------------------------------------------------------------------------
 // The form. See BillingFields

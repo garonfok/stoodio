@@ -46,7 +46,7 @@ const received = computed(() => {
         <p class="label">Students owe you</p>
         <p class="total">{{ formatCents(owed.totalCents) }}</p>
         <p v-if="owed.pendingCents" class="pending">
-          {{ formatCents(owed.pendingCents) }} of this is waiting to clear.
+          {{ formatCents(owed.pendingCents) }} of this is pending.
         </p>
       </div>
 

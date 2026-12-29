@@ -1,8 +1,14 @@
 import { ref, shallowRef } from 'vue'
 import { useAutoRefresh } from './useAutoRefresh'
 
-/** Loads a page's data, then keeps it up to date. See useAutoRefresh. */
-export function useLoader<T>(fetchData: () => Promise<T>) {
+/**
+ * Loads a page's data, then keeps it up to date. See useAutoRefresh. If the page
+ * can show different things, isCurrent says whether the data is for the right one.
+ */
+export function useLoader<T>(
+  fetchData: () => Promise<T>,
+  isCurrent: (data: T) => boolean = () => true,
+) {
   const data = shallowRef<T>()
   const failed = ref(false)
   const saving = ref(false)
@@ -20,7 +26,7 @@ export function useLoader<T>(fetchData: () => Promise<T>) {
     } catch (error) {
       console.error(error)
       // If only a refresh failed, keep showing what's already there
-      if (request === latest) failed.value = !data.value
+      if (request === latest) failed.value = !data.value || !isCurrent(data.value)
     }
   }
 

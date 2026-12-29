@@ -1,4 +1,4 @@
-import { toDateInput, toTimeInput } from '../../lib/dates'
+import { toApiDate, toTimeInput } from '../../lib/dates'
 import {
   createLesson,
   createSchedule,
@@ -42,7 +42,7 @@ export async function addLesson(input: LessonInput) {
     ...common,
     day_of_week: DAY_KEYS[input.startsAt.getDay()],
     start_time: toTimeInput(input.startsAt),
-    starts_on: toDateInput(input.startsAt).replaceAll('/', '-'),
+    starts_on: toApiDate(input.startsAt),
     default_online_link: input.link,
     default_address: input.address,
   })

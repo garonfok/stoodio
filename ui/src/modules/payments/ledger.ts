@@ -1,6 +1,6 @@
-import { parseDateInput } from '../../lib/dates'
+import { parseApiDate } from '../../lib/dates'
 import type { Charge, Payment } from './api'
-import { METHODS } from './billing'
+import { describeCharge, describePayment, isRequest, paidBy, statusName } from './entries'
 
 /** A charge or a payment. */
 export interface LedgerEntry {
@@ -13,17 +13,10 @@ export interface LedgerEntry {
   status?: string
 }
 
-const STATUSES: Record<Payment['status'], string | undefined> = {
-  pending: 'Waiting to clear',
-  cleared: undefined,
-  bounced: 'Bounced',
-  refunded: 'Refunded',
-}
-
-function describePayment({ method, external_reference }: Payment) {
-  if (method === 'check' && external_reference) return `Paid by check #${external_reference}`
-  const isName = method !== 'cash' && method !== 'check'
-  return `Paid by ${isName ? METHODS[method] : method}`
+function toText(payment: Payment) {
+  if (isRequest(payment)) return describePayment(payment)
+  const { method, external_reference: reference } = payment
+  return `Paid by ${paidBy(method)}${method === 'check' && reference ? ` #${reference}` : ''}`
 }
 
 /** Newest first. Leaves out anything that was voided. */
@@ -34,18 +27,19 @@ export function toLedger(charges: Charge[], payments: Payment[]): LedgerEntry[] 
       .map((payment) => ({
         id: payment.id,
         date: new Date(payment.received_at),
-        text: describePayment(payment),
+        text: toText(payment),
         cents: -payment.amount_cents,
-        status: STATUSES[payment.status],
+        status:
+          payment.status === 'cleared'
+            ? undefined
+            : statusName(payment.status, payment.method),
       })),
     ...charges
       .filter((charge) => !charge.voided_at)
       .map((charge) => ({
         id: charge.id,
-        date: parseDateInput(charge.charge_date.replaceAll('-', '/'))!,
-        // Its description repeats the date
-        text:
-          charge.source_type === 'lesson_occurrence' ? 'Lesson' : charge.description,
+        date: parseApiDate(charge.charge_date),
+        text: describeCharge(charge),
         cents: charge.amount_cents,
       })),
   ].sort((a, b) => b.date.getTime() - a.date.getTime())

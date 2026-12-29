@@ -5,6 +5,7 @@ import PanelCard from '../../components/PanelCard.vue'
 import ShowAllButton from '../../components/ShowAllButton.vue'
 import { formatDate, withYear } from '../../lib/dates'
 import { formatCents } from '../../lib/format'
+import { describePending } from './accounts'
 import type { Balance, Charge, Payment } from './api'
 import { describeMethod, preferredMethod, type Billing } from './billing'
 import { toLedger } from './ledger'
@@ -30,13 +31,6 @@ const total = computed(() => {
   const cents = props.balance.balance_cents
   const label = cents > 0 ? 'Owes you' : cents < 0 ? 'Paid ahead' : 'Balance'
   return { label, amount: formatCents(Math.abs(cents)) }
-})
-
-const pending = computed(() => {
-  const { pending_cents, balance_cents } = props.balance
-  if (!pending_cents) return ''
-  const isPartOfTotal = pending_cents <= balance_cents
-  return `${formatCents(pending_cents)}${isPartOfTotal ? ' of this' : ''} is waiting to clear.`
 })
 
 const usualMethod = computed(() => {
@@ -65,7 +59,7 @@ const dateOf = (date: Date) => withYear(formatDate(date), date, props.now)
       <div>
         <p class="label">{{ total.label }}</p>
         <p class="amount">{{ total.amount }}</p>
-        <p v-if="pending" class="small">{{ pending }}</p>
+        <p v-if="balance.pending_cents" class="small">{{ describePending(balance) }}</p>
       </div>
       <button type="button" class="button" @click="$emit('recordPayment')">
         Record payment

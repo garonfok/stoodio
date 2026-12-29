@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import {
-  IconAlertCircle,
-  IconArrowDown,
-  IconArrowUp,
-  IconSelector,
-} from '@tabler/icons-vue'
+import { IconAlertCircle } from '@tabler/icons-vue'
+import TableHead, { type Heading, type Sort } from '../../components/TableHead.vue'
 import { formatShortDay, formatTime, isSameDay } from '../../lib/dates'
 import { formatCents } from '../../lib/format'
 import { formatPhone } from '../../lib/phone'
@@ -26,39 +22,21 @@ const COMPARE: Record<Column, (a: StudentRow, b: StudentRow) => number> = {
   balance: (a, b) => a.balanceCents - b.balanceCents,
 }
 
-const sort = ref<{ column: Column; descending: boolean }>({
-  column: 'name',
-  descending: false,
-})
+const sort = ref<Sort<Column>>({ column: 'name', descending: false })
 const sorted = computed(() => {
   const { column, descending } = sort.value
   const direction = descending ? -1 : 1
   return [...props.rows].sort((a, b) => COMPARE[column](a, b) * direction)
 })
 
-const HEADINGS: { label: string; column?: Column }[] = [
+const HEADINGS: Heading<Column>[] = [
   { label: 'Student', column: 'name' },
   { label: 'Contact' },
   { label: 'Weekly lesson' },
   { label: 'Next lesson', column: 'next' },
-  { label: 'Balance', column: 'balance' },
+  // Whoever owes the most comes first
+  { label: 'Balance', column: 'balance', descendsFirst: true },
 ]
-
-function sortBy(column: Column) {
-  const isSame = sort.value.column === column
-  sort.value = {
-    column,
-    // Whoever owes the most comes first
-    descending: isSame ? !sort.value.descending : column === 'balance',
-  }
-}
-
-function sortOf(column?: Column) {
-  if (!column) return undefined
-  if (sort.value.column !== column) return 'none'
-  return sort.value.descending ? 'descending' : 'ascending'
-}
-const ICONS = { none: IconSelector, ascending: IconArrowUp, descending: IconArrowDown }
 
 /** Phone first, then email. */
 function linksFor(student: Student) {
@@ -89,24 +67,9 @@ function dayOf(date: Date) {
 </script>
 
 <template>
-  <div class="frame">
-    <table>
-      <thead>
-        <tr>
-          <th
-            v-for="{ label, column } in HEADINGS"
-            :key="label"
-            scope="col"
-            :aria-sort="sortOf(column)"
-          >
-            <button v-if="column" type="button" @click="sortBy(column)">
-              {{ label }}
-              <component :is="ICONS[sortOf(column)!]" :size="13" :stroke="1.75" />
-            </button>
-            <template v-else>{{ label }}</template>
-          </th>
-        </tr>
-      </thead>
+  <div class="table-frame">
+    <table class="table">
+      <TableHead v-model="sort" :headings="HEADINGS" />
       <tbody>
         <tr v-for="item in items" :key="item.student.id">
           <th scope="row">
@@ -117,12 +80,12 @@ function dayOf(date: Date) {
           </th>
           <td>
             <p v-for="(link, index) in item.links" :key="link.href" class="contact">
-              <a class="link" :href="link.href">{{ link.text }}</a>
+              <a class="link above" :href="link.href">{{ link.text }}</a>
               <span v-if="item.parent && index === 0" class="parent">
                 Parent: <strong>{{ fullName(item.parent) }}</strong>
               </span>
             </p>
-            <p v-if="!item.links.length" class="missing">
+            <p v-if="!item.links.length" class="flag">
               <IconAlertCircle :size="15" :stroke="1.75" />
               No contact details
             </p>
@@ -139,14 +102,14 @@ function dayOf(date: Date) {
               </p>
               <p class="small">{{ formatTime(startOf(item.next)) }}</p>
             </template>
-            <p v-else-if="item.student.is_active" class="missing">
+            <p v-else-if="item.student.is_active" class="flag">
               <IconAlertCircle :size="15" :stroke="1.75" />
               None booked
             </p>
             <p v-else class="muted">None</p>
           </td>
           <td>
-            <p v-if="item.needsBilling && !item.balanceCents" class="missing">
+            <p v-if="item.needsBilling && !item.balanceCents" class="flag">
               <IconAlertCircle :size="15" :stroke="1.75" />
               No rate set
             </p>
@@ -165,115 +128,32 @@ function dayOf(date: Date) {
 </template>
 
 <style scoped>
-.frame {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-table {
-  width: 100%;
-  border-spacing: 0;
-  table-layout: fixed;
-  font-variant-numeric: tabular-nums;
-}
-
-th,
-td {
-  padding: 9px 14px;
-  font-weight: 400;
-  text-align: left;
-}
-
-thead th {
-  height: 36px;
-  padding-block: 0;
-  background: var(--bg-sidebar);
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-thead th:nth-child(1) {
+thead :deep(th:nth-child(1)) {
   width: 23%;
 }
 
-thead th:nth-child(2) {
+thead :deep(th:nth-child(2)) {
   width: 30%;
 }
 
-thead th:nth-child(3) {
+thead :deep(th:nth-child(3)) {
   width: 18%;
 }
 
-thead th:nth-child(4) {
+thead :deep(th:nth-child(4)) {
   width: 14%;
 }
 
-thead th:nth-child(5) {
+thead :deep(th:nth-child(5)) {
   width: 15%;
 }
 
-:is(th, td):last-child {
-  text-align: right;
-}
-
-td:last-child .missing {
+td:last-child .flag {
   justify-content: flex-end;
-}
-
-thead button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-}
-
-[aria-sort='ascending'] button,
-[aria-sort='descending'] button {
-  color: var(--text-strong);
-}
-
-tbody tr {
-  position: relative;
-}
-
-tbody :is(th, td) {
-  border-top: 1px solid var(--border);
-}
-
-/* Covers the row, so clicking anywhere on it opens the student */
-.open {
-  color: var(--text-strong);
-  font-weight: 600;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-
-.open::after {
-  position: absolute;
-  inset: 0;
-  content: '';
-}
-
-.open:focus-visible {
-  outline: none;
-}
-
-.open:focus-visible::after {
-  outline: 2px solid var(--text-strong);
-  outline-offset: -2px;
 }
 
 .weekly {
   text-wrap: balance;
-}
-
-.small {
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-.muted {
-  color: var(--text-muted);
 }
 
 .contact {
@@ -282,11 +162,6 @@ tbody :is(th, td) {
   align-items: center;
   gap: 2px 10px;
   min-height: 20px;
-}
-
-/* Above the button that covers the row */
-.contact .link {
-  position: relative;
 }
 
 .parent {
@@ -317,49 +192,22 @@ tbody :is(th, td) {
   color: var(--text-strong);
 }
 
-.missing {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-strong);
-}
-
-.missing svg {
-  flex: none;
-  color: var(--required);
-}
-
 @media (max-width: 1179px) {
-  th,
-  td {
-    padding-inline: 8px;
-  }
-
-  thead th:nth-child(1) {
+  thead :deep(th:nth-child(1)) {
     width: 19%;
   }
 
-  thead th:nth-child(2) {
+  thead :deep(th:nth-child(2)) {
     width: 34%;
   }
 
-  thead th:nth-child(3) {
+  thead :deep(th:nth-child(3)) {
     width: 15%;
   }
 
-  thead th:nth-child(4),
-  thead th:nth-child(5) {
+  thead :deep(th:nth-child(4)),
+  thead :deep(th:nth-child(5)) {
     width: 16%;
-  }
-}
-
-@media (hover: hover) {
-  thead button:hover {
-    color: var(--text-strong);
-  }
-
-  tbody tr:hover {
-    background: var(--bg-raised);
   }
 }
 </style>

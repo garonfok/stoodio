@@ -3,7 +3,8 @@ import { addDays, startOfMonth, startOfWeek } from '../../lib/dates'
 import { useAutoRefresh } from '../../lib/useAutoRefresh'
 import { listStudents } from '../students/api'
 import { useStudentNames } from '../students/useStudentNames'
-import { getLesson, listLessons, listMissingMonths } from './api'
+import { getLesson, listLessons, listMissingMonths, type Lesson } from './api'
+import { startOf } from './lessons'
 
 export type Range = 'week' | 'month'
 
@@ -14,11 +15,12 @@ export interface Period {
   to: Date
 }
 
-export function useLessons() {
+/** Starts at a lesson if there is one, or this week. */
+export function useLessons(initialLesson?: Lesson) {
   const range = ref<Range>('week')
   /** Any day in the week or month that's showing. */
-  const date = ref(new Date())
-  const selectedId = ref<number>()
+  const date = ref(initialLesson ? startOf(initialLesson) : new Date())
+  const selectedId = ref(initialLesson?.id)
 
   const period = computed((): Period => {
     if (range.value === 'week') {

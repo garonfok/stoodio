@@ -10,8 +10,11 @@ import {
 import PanelCard from '../../components/PanelCard.vue'
 import { formatDate, formatMonth, formatShortDay, formatTime } from '../../lib/dates'
 import { formatCents, plural } from '../../lib/format'
+import { toAccount } from '../payments/accounts'
 import type { Payment } from '../payments/api'
+import { METHODS } from '../payments/billing'
 import BillingDialog from '../payments/BillingDialog.vue'
+import { describePayment, isRequest, statusName } from '../payments/entries'
 import SettlePaymentDialog from '../payments/SettlePaymentDialog.vue'
 import { createLessonsForMonth, type Lesson } from '../schedules/api'
 import LessonLocationDialog from '../schedules/LessonLocationDialog.vue'
@@ -37,13 +40,11 @@ function onSaved() {
   emit('saved')
 }
 
-const PAYMENT_NAMES: Record<Payment['method'], string> = {
-  cash: 'cash payment',
-  check: 'check',
-  zelle: 'Zelle payment',
-  paypal: 'PayPal payment',
-  venmo: 'Venmo payment',
-}
+const accountOf = (studentId: string) =>
+  toAccount(studentId, {
+    student: props.data.students.find((student) => student.id === studentId),
+    balance: props.data.balances.find((balance) => balance.student_id === studentId),
+  })
 
 interface Item {
   key: string
@@ -107,19 +108,21 @@ const paymentItems = computed(() =>
   props.data.pendingPayments.map((payment): Item => {
     const settle = (outcome: 'cleared' | 'bounced') => () =>
       (dialog.value = { kind: 'payment', payment, outcome })
-    const name = `${props.nameOf(payment.student_id)}'s`
-    const reference = payment.external_reference
-      ? `${payment.method === 'check' ? 'Check' : 'Reference'} ${payment.external_reference}, `
-      : ''
-    const received = `${reference ? 'received' : 'Received'} ${formatDate(new Date(payment.received_at))}`
+    const { method } = payment
+    const name = props.nameOf(payment.student_id)
+    const amount = formatCents(payment.amount_cents)
+    const verb = isRequest(payment) ? 'sent' : 'received'
+    const date = formatDate(new Date(payment.received_at))
     return {
       key: `payment-${payment.id}`,
       icon: IconChecks,
-      title: `Did ${name} ${formatCents(payment.amount_cents)} ${PAYMENT_NAMES[payment.method]} clear?`,
-      detail: reference + received,
+      title: isRequest(payment)
+        ? `Did ${name} pay your ${amount} ${METHODS[method]} request?`
+        : `Did ${name}'s ${amount} check clear?`,
+      detail: `${describePayment(payment)}, ${verb} ${date}`,
       actions: [
-        { label: 'Cleared', run: settle('cleared') },
-        { label: 'Bounced', run: settle('bounced'), outline: true },
+        { label: statusName('cleared', method), run: settle('cleared') },
+        { label: statusName('bounced', method), run: settle('bounced'), outline: true },
       ],
     }
   }),
@@ -183,7 +186,7 @@ const items = computed(() => [
     v-else-if="dialog?.kind === 'payment'"
     :payment="dialog.payment"
     :outcome="dialog.outcome"
-    :student-name="nameOf(dialog.payment.student_id)"
+    :account="accountOf(dialog.payment.student_id)"
     @close="dialog = undefined"
     @saved="onSaved"
   />

@@ -8,9 +8,10 @@ import {
 } from '@tabler/icons-vue'
 import NotesForm from '../../components/NotesForm.vue'
 import AccountCard from '../payments/AccountCard.vue'
+import { toAccount } from '../payments/accounts'
 import BillingDialog from '../payments/BillingDialog.vue'
 import { preferredMethod } from '../payments/billing'
-import RecordPaymentDialog from '../payments/RecordPaymentDialog.vue'
+import PaymentDialog from '../payments/PaymentDialog.vue'
 import LessonForm from '../schedules/LessonForm.vue'
 import { startOf } from '../schedules/lessons'
 import PastLessonsCard from '../schedules/PastLessonsCard.vue'
@@ -231,12 +232,15 @@ function nextHour() {
         @close="closeDialog"
         @saved="onSaved"
       />
-      <RecordPaymentDialog
+      <PaymentDialog
         v-else-if="dialog === 'payment'"
-        :student-id="studentId"
-        :student-name="fullName(data.student)"
-        :due-cents="data.balance.balance_cents - data.balance.pending_cents"
-        :usual-method="data.billing && preferredMethod(data.billing)?.method"
+        :accounts="[
+          toAccount(studentId, {
+            student: data.student,
+            balance: data.balance,
+            usualMethod: data.billing && preferredMethod(data.billing),
+          }),
+        ]"
         @close="closeDialog"
         @saved="onSaved"
       />
