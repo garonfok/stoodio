@@ -110,6 +110,16 @@ FROM
 WHERE
   student_id = sqlc.arg (student_id);
 
+-- name: ListBillingProfiles :many
+-- Retrieves every student's billing profile
+SELECT
+  *
+FROM
+  payments.billing_profiles
+ORDER BY
+  created_at ASC,
+  id ASC;
+
 -- name: ListBilledStudentIDs :many
 -- Retrieves the ids of students who have a billing profile
 SELECT
@@ -191,31 +201,21 @@ RETURNING
 
 -- name: UpdatePayment :one
 -- Updates a payment and returns the updated record. Returns no rows if it
--- doesn't exist or is voided. Null leaves a required field as it is
+-- doesn't exist or is voided. Null leaves a required field as it is, but clears
+-- settled_at
 UPDATE payments.payments
 SET
   amount_cents = COALESCE(sqlc.narg (amount_cents), amount_cents),
   transaction_method = COALESCE(sqlc.narg (transaction_method), transaction_method),
+  status = COALESCE(sqlc.narg (status), status),
   received_at = COALESCE(sqlc.narg (received_at), received_at),
+  settled_at = sqlc.narg (settled_at)::TIMESTAMPTZ,
   external_reference = CASE
     WHEN sqlc.arg (update_external_reference)::BOOLEAN THEN sqlc.narg (external_reference)::TEXT
     ELSE external_reference
   END
 WHERE
   id = sqlc.arg (id)
-  AND voided_at IS NULL
-RETURNING
-  *;
-
--- name: UpdatePaymentStatus :one
--- Updates a payment status and returns the updated record
-UPDATE payments.payments
-SET
-  status = sqlc.arg (status)::payments.payment_status,
-  settled_at = sqlc.narg (settled_at)::TIMESTAMPTZ
-WHERE
-  id = sqlc.arg (id)
-  AND status = sqlc.arg (expected_status)::payments.payment_status
   AND voided_at IS NULL
 RETURNING
   *;
@@ -246,6 +246,27 @@ ORDER BY
   is_preferred DESC,
   m.created_at ASC;
 
+-- name: ListPreferredPaymentMethods :many
+-- Retrieves the payment method each student usually uses, with its details
+SELECT
+  m.id,
+  m.billing_profile_id,
+  m.method,
+  m.created_at,
+  TRUE::BOOLEAN AS is_preferred,
+  z.recipient_name AS zelle_recipient_name,
+  z.phone_number AS zelle_phone_number,
+  z.email AS zelle_email,
+  z.zelle_tag,
+  p.handle AS paypal_handle,
+  v.username AS venmo_username
+FROM
+  payments.payment_methods m
+  INNER JOIN payments.billing_profiles bp ON bp.preferred_payment_method_id = m.id
+  LEFT JOIN payments.payment_method_zelle z ON z.payment_method_id = m.id
+  LEFT JOIN payments.payment_method_paypal p ON p.payment_method_id = m.id
+  LEFT JOIN payments.payment_method_venmo v ON v.payment_method_id = m.id;
+
 -- name: GetPayment :one
 -- Retrieves a payment by its id
 SELECT
@@ -263,6 +284,27 @@ FROM
   payments.payments
 WHERE
   idempotency_key = sqlc.arg (idempotency_key);
+
+-- name: ListPayments :many
+-- Retrieves every student's payments, newest first. Leaves out voided ones. Null
+-- leaves that end of the range open
+SELECT
+  *
+FROM
+  payments.payments
+WHERE
+  voided_at IS NULL
+  AND (
+    sqlc.narg (starts_at)::TIMESTAMPTZ IS NULL
+    OR received_at >= sqlc.narg (starts_at)::TIMESTAMPTZ
+  )
+  AND (
+    sqlc.narg (ends_at)::TIMESTAMPTZ IS NULL
+    OR received_at < sqlc.narg (ends_at)::TIMESTAMPTZ
+  )
+ORDER BY
+  received_at DESC,
+  id DESC;
 
 -- name: ListPaymentsByStudent :many
 -- Retrieves all payments associated with a student id, including voided ones
@@ -322,6 +364,27 @@ WHERE
   source_type = sqlc.arg (source_type)
   AND source_id = sqlc.arg (source_id)
   AND voided_at IS NULL;
+
+-- name: ListCharges :many
+-- Retrieves every student's charges, newest first. Leaves out voided ones. Null
+-- leaves that end of the range open
+SELECT
+  *
+FROM
+  payments.charges
+WHERE
+  voided_at IS NULL
+  AND (
+    sqlc.narg (starts_on)::DATE IS NULL
+    OR charge_date >= sqlc.narg (starts_on)::DATE
+  )
+  AND (
+    sqlc.narg (ends_on)::DATE IS NULL
+    OR charge_date < sqlc.narg (ends_on)::DATE
+  )
+ORDER BY
+  charge_date DESC,
+  id DESC;
 
 -- name: ListChargesByStudent :many
 -- Retrieves all charges associated with a student id, including voided ones

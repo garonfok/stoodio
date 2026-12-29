@@ -45,17 +45,27 @@ type Querier interface {
 	GetPaymentByIdempotencyKey(ctx context.Context, idempotencyKey uuid.UUID) (PaymentsPayment, error)
 	// Retrieves the ids of students who have a billing profile
 	ListBilledStudentIDs(ctx context.Context) ([]uuid.UUID, error)
+	// Retrieves every student's billing profile
+	ListBillingProfiles(ctx context.Context) ([]PaymentsBillingProfile, error)
+	// Retrieves every student's charges, newest first. Leaves out voided ones. Null
+	// leaves that end of the range open
+	ListCharges(ctx context.Context, arg ListChargesParams) ([]PaymentsCharge, error)
 	// Retrieves all charges associated with a student id, including voided ones
 	ListChargesByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsCharge, error)
 	// Sums each student's charges, and payments by status. Leaves out anything voided
 	ListLedgerTotals(ctx context.Context) ([]ListLedgerTotalsRow, error)
 	// Retrieves a billing profile's payment methods with their details
 	ListPaymentMethodsByBillingProfile(ctx context.Context, billingProfileID uuid.UUID) ([]ListPaymentMethodsByBillingProfileRow, error)
+	// Retrieves every student's payments, newest first. Leaves out voided ones. Null
+	// leaves that end of the range open
+	ListPayments(ctx context.Context, arg ListPaymentsParams) ([]PaymentsPayment, error)
 	// Retrieves all payments associated with a student id, including voided ones
 	ListPaymentsByStudent(ctx context.Context, studentID uuid.UUID) ([]PaymentsPayment, error)
 	// Retrieves payments that haven't cleared or bounced yet, oldest first. Leaves
 	// out voided ones
 	ListPendingPayments(ctx context.Context) ([]PaymentsPayment, error)
+	// Retrieves the payment method each student usually uses, with its details
+	ListPreferredPaymentMethods(ctx context.Context) ([]ListPreferredPaymentMethodsRow, error)
 	// Sums the cleared payments received between two timestamps. Leaves out voided
 	// ones
 	SumClearedPayments(ctx context.Context, arg SumClearedPaymentsParams) (int64, error)
@@ -63,7 +73,8 @@ type Querier interface {
 	// the rate as it is
 	UpdateBillingProfile(ctx context.Context, arg UpdateBillingProfileParams) (PaymentsBillingProfile, error)
 	// Updates a payment and returns the updated record. Returns no rows if it
-	// doesn't exist or is voided. Null leaves a required field as it is
+	// doesn't exist or is voided. Null leaves a required field as it is, but clears
+	// settled_at
 	UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (PaymentsPayment, error)
 	// Replaces a Paypal payment method's handle
 	UpdatePaymentMethodPaypal(ctx context.Context, arg UpdatePaymentMethodPaypalParams) (uuid.UUID, error)
@@ -71,8 +82,6 @@ type Querier interface {
 	UpdatePaymentMethodVenmo(ctx context.Context, arg UpdatePaymentMethodVenmoParams) (uuid.UUID, error)
 	// Replaces a Zelle payment method's details
 	UpdatePaymentMethodZelle(ctx context.Context, arg UpdatePaymentMethodZelleParams) (uuid.UUID, error)
-	// Updates a payment status and returns the updated record
-	UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStatusParams) (PaymentsPayment, error)
 	// Voids a charge and returns the updated record. Returns no rows if it doesn't
 	// exist or is already voided
 	VoidCharge(ctx context.Context, arg VoidChargeParams) (PaymentsCharge, error)

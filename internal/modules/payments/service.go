@@ -19,6 +19,7 @@ type Service interface {
 	GetBillingProfile(ctx context.Context, studentId uuid.UUID) (BillingProfile, error)
 	UpdateBillingProfile(ctx context.Context, input UpdateBillingProfileInput) (BillingProfile, error)
 	DeleteBillingProfile(ctx context.Context, id uuid.UUID) error
+	ListBillingProfiles(ctx context.Context) ([]BillingProfileSummary, error)
 	ListStudentsWithoutBillingProfile(ctx context.Context) ([]uuid.UUID, error)
 
 	// Payment methods
@@ -30,15 +31,16 @@ type Service interface {
 	// Payments
 	RecordPayment(ctx context.Context, input RecordPaymentInput) (Payment, error)
 	GetPayment(ctx context.Context, id uuid.UUID) (Payment, error)
+	ListPayments(ctx context.Context, startsAt *time.Time, endsAt *time.Time) ([]Payment, error)
 	ListPaymentsByStudent(ctx context.Context, studentId uuid.UUID) ([]Payment, error)
 	ListPendingPayments(ctx context.Context) ([]Payment, error)
 	GetReceivedCents(ctx context.Context, startsAt time.Time, endsAt time.Time) (int64, error)
 	UpdatePayment(ctx context.Context, input UpdatePaymentInput) (Payment, error)
-	ChangePaymentStatus(ctx context.Context, id uuid.UUID, to PaymentStatus) (Payment, error)
 	VoidPayment(ctx context.Context, id uuid.UUID) (Payment, error)
 
 	// Charges
 	AddCharge(ctx context.Context, input AddChargeInput) (Charge, error)
+	ListCharges(ctx context.Context, startsOn *time.Time, endsOn *time.Time) ([]Charge, error)
 	ListChargesByStudent(ctx context.Context, studentId uuid.UUID) ([]Charge, error)
 	ReplaceCharge(ctx context.Context, input ReplaceChargeInput) (Charge, error)
 	VoidCharge(ctx context.Context, id uuid.UUID) (Charge, error)
@@ -111,6 +113,28 @@ func (s *service) UpdateBillingProfile(ctx context.Context, input UpdateBillingP
 // DeleteBillingProfile keeps the student's charges and payments
 func (s *service) DeleteBillingProfile(ctx context.Context, id uuid.UUID) error {
 	return s.repo.DeleteBillingProfile(ctx, id)
+}
+
+// ListBillingProfiles lists every student's rate and how they usually pay
+func (s *service) ListBillingProfiles(ctx context.Context) ([]BillingProfileSummary, error) {
+	profiles, err := s.repo.ListBillingProfiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	methods, err := s.repo.ListPreferredPaymentMethods(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return list.Map(profiles, func(profile BillingProfile) BillingProfileSummary {
+		summary := BillingProfileSummary{Profile: profile}
+		for _, method := range methods {
+			if method.BillingProfileID == profile.ID {
+				summary.PreferredMethod = &method
+			}
+		}
+		return summary
+	}), nil
 }
 
 // ListStudentsWithoutBillingProfile returns active students whose lessons can't
@@ -189,7 +213,8 @@ func (s *service) DeletePaymentMethod(ctx context.Context, id uuid.UUID) error {
 // ---------------------------------------------------------------------------
 
 // RecordPayment saves money received from a student. Unless a status is given, a
-// check starts as pending and anything else has already cleared.
+// check starts as pending and anything else has already cleared. Give pending for
+// a request that isn't paid yet, such as on Zelle.
 //
 // Sending the same idempotency key again returns the first payment
 func (s *service) RecordPayment(ctx context.Context, input RecordPaymentInput) (Payment, error) {
@@ -205,7 +230,7 @@ func (s *service) RecordPayment(ctx context.Context, input RecordPaymentInput) (
 		status = *input.Status
 	}
 	if status != PSPending && status != PSCleared {
-		return Payment{}, ErrInvalidStatusChange
+		return Payment{}, ErrInvalidNewPaymentStatus
 	}
 
 	receivedAt := s.now()
@@ -242,6 +267,16 @@ func (s *service) GetPayment(ctx context.Context, id uuid.UUID) (Payment, error)
 	return s.repo.GetPayment(ctx, id)
 }
 
+// ListPayments lists every student's payments, newest first. It includes startsAt
+// but not endsAt, and nil leaves that end open. It leaves out voided ones
+func (s *service) ListPayments(ctx context.Context, startsAt *time.Time, endsAt *time.Time) ([]Payment, error) {
+	if err := checkRange(startsAt, endsAt); err != nil {
+		return nil, err
+	}
+	return s.repo.ListPayments(ctx, startsAt, endsAt)
+}
+
+// ListPaymentsByStudent includes voided payments
 func (s *service) ListPaymentsByStudent(ctx context.Context, studentId uuid.UUID) ([]Payment, error) {
 	return s.repo.ListPaymentsByStudent(ctx, studentId)
 }
@@ -260,39 +295,17 @@ func (s *service) GetReceivedCents(ctx context.Context, startsAt time.Time, ends
 	return s.repo.SumClearedPayments(ctx, startsAt, endsAt)
 }
 
-// UpdatePayment corrects a payment's details. Its status has its own rules, in
-// ChangePaymentStatus
-func (s *service) UpdatePayment(ctx context.Context, input UpdatePaymentInput) (Payment, error) {
-	if _, err := s.getActivePayment(ctx, input.ID); err != nil {
-		return Payment{}, err
-	}
-	return s.repo.UpdatePayment(ctx, input)
-}
-
-// ChangePaymentStatus moves a payment to a new status if statusChanges allows it.
+// UpdatePayment corrects a payment, or says what happened to it: a check clears or
+// bounces, a request is paid or declined, and money can be given back. Its status
+// can go from any to any other, so a mistake can be fixed.
+//
 // Refunding doesn't void what the payment was for, so the student owes it again
-func (s *service) ChangePaymentStatus(ctx context.Context, id uuid.UUID, to PaymentStatus) (Payment, error) {
-	payment, err := s.getActivePayment(ctx, id)
+func (s *service) UpdatePayment(ctx context.Context, input UpdatePaymentInput) (Payment, error) {
+	payment, err := s.getActivePayment(ctx, input.ID)
 	if err != nil {
 		return Payment{}, err
 	}
-	if !slices.Contains(statusChanges[payment.Status], to) {
-		return Payment{}, ErrInvalidStatusChange
-	}
-
-	// A refund keeps the time the payment originally cleared
-	settledAt := payment.SettledAt
-	if to == PSCleared {
-		now := s.now()
-		settledAt = &now
-	}
-
-	return s.repo.SetPaymentStatus(ctx, SetPaymentStatusInput{
-		ID:        id,
-		From:      payment.Status,
-		To:        to,
-		SettledAt: settledAt,
-	})
+	return s.repo.UpdatePayment(ctx, input, settledAt(payment, input, s.now()))
 }
 
 // VoidPayment is for a payment recorded by mistake. To give money back, change
@@ -341,6 +354,15 @@ func (s *service) AddCharge(ctx context.Context, input AddChargeInput) (Charge, 
 	return charge, nil
 }
 
+// ListCharges lists every student's charges, newest first. It includes startsOn
+// but not endsOn, and nil leaves that end open. It leaves out voided ones
+func (s *service) ListCharges(ctx context.Context, startsOn *time.Time, endsOn *time.Time) ([]Charge, error) {
+	if err := checkRange(startsOn, endsOn); err != nil {
+		return nil, err
+	}
+	return s.repo.ListCharges(ctx, startsOn, endsOn)
+}
+
 // ListChargesByStudent includes voided charges
 func (s *service) ListChargesByStudent(ctx context.Context, studentId uuid.UUID) ([]Charge, error) {
 	return s.repo.ListChargesByStudent(ctx, studentId)
@@ -384,7 +406,15 @@ func (s *service) GetAccountBalance(ctx context.Context, studentId uuid.UUID) (A
 	if err != nil {
 		return AccountBalance{}, err
 	}
-	return toAccountBalance(studentId, totals), nil
+	charges, err := s.repo.ListChargesByStudent(ctx, studentId)
+	if err != nil {
+		return AccountBalance{}, err
+	}
+	payments, err := s.repo.ListPaymentsByStudent(ctx, studentId)
+	if err != nil {
+		return AccountBalance{}, err
+	}
+	return toAccountBalance(studentId, totals, charges, payments), nil
 }
 
 // ListAccountBalances lists whoever owes the most first
@@ -393,9 +423,20 @@ func (s *service) ListAccountBalances(ctx context.Context) ([]AccountBalance, er
 	if err != nil {
 		return nil, err
 	}
+	charges, err := s.repo.ListCharges(ctx, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	payments, err := s.repo.ListPayments(ctx, nil, nil)
+	if err != nil {
+		return nil, err
+	}
 
+	chargesOf := list.GroupBy(charges, func(charge Charge) uuid.UUID { return charge.StudentID })
+	paymentsOf := list.GroupBy(payments, func(payment Payment) uuid.UUID { return payment.StudentID })
 	balances := list.Map(students, func(student StudentLedgerTotals) AccountBalance {
-		return toAccountBalance(student.StudentID, student.Totals)
+		id := student.StudentID
+		return toAccountBalance(id, student.Totals, chargesOf[id], paymentsOf[id])
 	})
 	slices.SortStableFunc(balances, func(a, b AccountBalance) int {
 		return cmp.Compare(b.BalanceCents, a.BalanceCents)
@@ -457,21 +498,83 @@ func (s *service) VoidLessonCharge(ctx context.Context, lessonId int64) error {
 // Helpers
 // ---------------------------------------------------------------------------
 
-// statusChanges lists where a payment can go from each status. Bounced and
-// refunded are final
-var statusChanges = map[PaymentStatus][]PaymentStatus{
-	PSPending: {PSCleared, PSBounced},
-	PSCleared: {PSRefunded},
+// settledAt is when a payment will have gone through after an update, or nil if it
+// hasn't. A check clears after the day it was received, and anything else goes
+// through that day
+func settledAt(payment Payment, input UpdatePaymentInput, now time.Time) *time.Time {
+	status, method, receivedAt := payment.Status, payment.Method, payment.ReceivedAt
+	if input.Status.Value != nil {
+		status = *input.Status.Value
+	}
+	if input.Method.Value != nil {
+		method = *input.Method.Value
+	}
+	if input.ReceivedAt.Value != nil {
+		receivedAt = *input.ReceivedAt.Value
+	}
+
+	switch {
+	case status == PSPending || status == PSBounced:
+		return nil
+	case status == PSRefunded:
+		return payment.SettledAt // A refund keeps the time it originally cleared
+	case method != TMCheck:
+		return &receivedAt
+	case payment.SettledAt != nil:
+		return payment.SettledAt
+	default:
+		return &now
+	}
 }
 
 // toAccountBalance is the balance formula: only cleared payments count against
-// what was charged
-func toAccountBalance(studentId uuid.UUID, totals LedgerTotals) AccountBalance {
+// what was charged. charges and payments must be newest first
+func toAccountBalance(studentId uuid.UUID, totals LedgerTotals, charges []Charge, payments []Payment) AccountBalance {
+	balanceCents := totals.ChargedCents - totals.ClearedCents
 	return AccountBalance{
 		StudentID:    studentId,
-		BalanceCents: totals.ChargedCents - totals.ClearedCents,
+		BalanceCents: balanceCents,
 		Totals:       totals,
+		Unpaid:       unpaidCharges(charges, balanceCents),
+		LastPayment:  lastPayment(payments),
 	}
+}
+
+// unpaidCharges lists what a balance is for, oldest first. Payments cover the
+// oldest charges first, so it's the newest ones that add up to the balance. The
+// oldest of those can be partly paid
+func unpaidCharges(newestFirst []Charge, balanceCents int64) []UnpaidCharge {
+	unpaid := []UnpaidCharge{}
+	for _, charge := range newestFirst {
+		cents := min(charge.AmountCents, balanceCents)
+		if charge.VoidedAt != nil || cents <= 0 {
+			continue
+		}
+		unpaid = append(unpaid, UnpaidCharge{Charge: charge, UnpaidCents: cents})
+		balanceCents -= cents
+	}
+	slices.Reverse(unpaid)
+	return unpaid
+}
+
+// lastPayment is the last time a student paid. A check counts before it clears,
+// but a request doesn't until it's paid
+func lastPayment(newestFirst []Payment) *Payment {
+	for _, payment := range newestFirst {
+		isWaitingCheck := payment.Status == PSPending && payment.Method == TMCheck
+		if payment.VoidedAt == nil && (payment.Status == PSCleared || isWaitingCheck) {
+			return &payment
+		}
+	}
+	return nil
+}
+
+// checkRange allows a range with an open end
+func checkRange(start *time.Time, end *time.Time) error {
+	if start != nil && end != nil && !end.After(*start) {
+		return ErrInvalidDateRange
+	}
+	return nil
 }
 
 func (s *service) checkStudentExists(ctx context.Context, id uuid.UUID) error {

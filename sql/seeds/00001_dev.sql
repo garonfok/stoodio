@@ -26,7 +26,7 @@
 --   07 Bartholomew  very long name; a past lesson nobody marked
 --   08 Sofía        accents; duplicate payment refunded
 --   09 Elliot       paused, then came back; bounced check
---   10 Naomi        monthly retainer, so lessons cost 0; a rescheduled lesson
+--   10 Naomi        owes money; Zelle request not paid yet; a rescheduled lesson
 --   11 Caleb        deleted, so GET /students leaves him out, but /lessons and
 --                   /balances still return his id
 --   12 Wren         no last name; changed slots, so old lessons have no schedule
@@ -467,7 +467,7 @@ FROM
       ('01900000-0000-7000-8002-000000000007', '01900000-0000-7000-8000-000000000007', 10000, '01900000-0000-7000-8003-000000000007'),
       ('01900000-0000-7000-8002-000000000008', '01900000-0000-7000-8000-000000000008', 8000, '01900000-0000-7000-8003-000000000008'),
       ('01900000-0000-7000-8002-000000000009', '01900000-0000-7000-8000-000000000009', 10000, '01900000-0000-7000-8003-000000000009'),
-      ('01900000-0000-7000-8002-000000000010', '01900000-0000-7000-8000-000000000010', 0, '01900000-0000-7000-8003-000000000010'),
+      ('01900000-0000-7000-8002-000000000010', '01900000-0000-7000-8000-000000000010', 8000, '01900000-0000-7000-8003-000000000010'),
       ('01900000-0000-7000-8002-000000000011', '01900000-0000-7000-8000-000000000011', 7500, '01900000-0000-7000-8003-000000000011'),
       ('01900000-0000-7000-8002-000000000012', '01900000-0000-7000-8000-000000000012', 4750, '01900000-0000-7000-8003-000000000012'),
       ('01900000-0000-7000-8002-000000000013', '01900000-0000-7000-8000-000000000013', 8500, '01900000-0000-7000-8003-000000000013'),
@@ -596,25 +596,6 @@ FROM
       (c.monday - 8 + TIME '09:00') AT TIME ZONE 'America/Los_Angeles' AS added_at
   ) AS t;
 
--- Naomi's retainer, for this month and the two before it
-INSERT INTO
-  payments.charges (student_id, amount_cents, description, source_type, source_id, charge_date, created_at)
-SELECT
-  '01900000-0000-7000-8000-000000000010',
-  32000,
-  'Retainer for ' || to_char(m.first_day, 'FMMonth YYYY'),
-  'monthly_retainer',
-  gen_random_uuid()::TEXT,
-  m.first_day,
-  LEAST((m.first_day + TIME '08:00') AT TIME ZONE 'America/Los_Angeles', now())
-FROM
-  (
-    SELECT
-      (date_trunc('month', now() AT TIME ZONE 'America/Los_Angeles') - make_interval(months => n))::DATE AS first_day
-    FROM
-      generate_series(2, 0, -1) AS n
-  ) AS m;
-
 -- Students who pay right after each lesson, so they never owe anything
 INSERT INTO
   payments.payments (idempotency_key, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at)
@@ -687,6 +668,8 @@ FROM
       ('01900000-0000-7000-8000-000000000008', 24000, 'paypal', 'cleared', 'PP-DEMO-9B3318', -1, 3, FALSE),
       ('01900000-0000-7000-8000-000000000009', 20000, 'check', 'cleared', '307', -7, 6, FALSE), -- Elliot
       ('01900000-0000-7000-8000-000000000009', 20000, 'check', 'bounced', '311', -1, 6, FALSE),
+      ('01900000-0000-7000-8000-000000000010', 40000, 'zelle', 'cleared', 'ZL-DEMO-3055', -8, 1, FALSE), -- Naomi
+      ('01900000-0000-7000-8000-000000000010', 32000, 'zelle', 'pending', NULL, -1, 5, FALSE), -- requested, not paid yet
       ('01900000-0000-7000-8000-000000000013', 85000, 'zelle', 'cleared', 'ZL-DEMO-4420', -4, 0, FALSE) -- Grace, 10 lessons up front
   ) AS v (student_id, amount_cents, method, status, reference, week, day, is_voided)
   CROSS JOIN seed_clock c
@@ -696,32 +679,6 @@ FROM
   ) AS t
 ORDER BY
   t.received_at;
-
--- Naomi has paid for the two earlier months, but not this one
-INSERT INTO
-  payments.payments (idempotency_key, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at)
-SELECT
-  gen_random_uuid(),
-  ch.student_id,
-  ch.amount_cents,
-  'zelle',
-  'cleared',
-  'ZL-DEMO-' || to_char(ch.charge_date, 'YYYYMM'),
-  t.paid_at,
-  t.paid_at,
-  t.paid_at,
-  t.paid_at
-FROM
-  payments.charges ch
-  CROSS JOIN LATERAL (
-    SELECT
-      ch.created_at + INTERVAL '2 days' AS paid_at
-  ) AS t
-WHERE
-  ch.source_type = 'monthly_retainer'
-  AND ch.charge_date < date_trunc('month', now() AT TIME ZONE 'America/Los_Angeles')
-ORDER BY
-  t.paid_at;
 
 -- +goose Down
 -- Margaret's id shows that the data came from this file

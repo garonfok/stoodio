@@ -81,6 +81,7 @@ func (r PatchPaymentRequest) Validate() error {
 	return cmp.Or(
 		r.AmountCents.Check(checkAmount),
 		r.Method.Check(checkTransactionMethod),
+		r.Status.Check(checkPaymentStatus),
 		noReceivedAt,
 		checkNotBlank("external_reference", r.ExternalReference.Value),
 	)
@@ -151,9 +152,18 @@ func checkTransactionMethod(method TransactionMethod) error {
 	}
 }
 
+func checkPaymentStatus(status PaymentStatus) error {
+	switch status {
+	case PSPending, PSCleared, PSBounced, PSRefunded:
+		return nil
+	default:
+		return fmt.Errorf("unknown payment status: %q", status)
+	}
+}
+
 func checkChargeSource(source ChargeSource) error {
 	switch source {
-	case CSLesson, CSLateFee, CSMonthlyRetainer, CSManualAdjustment:
+	case CSLesson, CSLateFee, CSManualAdjustment:
 		return nil
 	default:
 		return fmt.Errorf("unknown charge source: %q", source)

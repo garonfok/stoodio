@@ -24,7 +24,7 @@ type PaymentStatus string
 const (
 	PSPending  PaymentStatus = "pending"
 	PSCleared  PaymentStatus = "cleared"
-	PSBounced  PaymentStatus = "bounced"
+	PSBounced  PaymentStatus = "bounced" // or a request that was declined
 	PSRefunded PaymentStatus = "refunded"
 )
 
@@ -33,7 +33,6 @@ type ChargeSource string
 const (
 	CSLesson           ChargeSource = "lesson_occurrence"
 	CSLateFee          ChargeSource = "late_fee"
-	CSMonthlyRetainer  ChargeSource = "monthly_retainer"
 	CSManualAdjustment ChargeSource = "manual_adjustment"
 )
 
@@ -67,8 +66,15 @@ type ZelleDetails struct {
 	Tag           *string
 }
 
-// Payment is money received from a student. It's voided if it was recorded by
-// mistake, which is different from giving the money back (refunded)
+// BillingProfileSummary is a profile with the way the student usually pays
+type BillingProfileSummary struct {
+	Profile         BillingProfile
+	PreferredMethod *PaymentMethod
+}
+
+// Payment is money received from a student, or a request for it that isn't paid
+// yet. It's voided if it was recorded by mistake, which is different from giving
+// the money back (refunded)
 type Payment struct {
 	ID                uuid.UUID
 	StudentID         uuid.UUID
@@ -76,7 +82,7 @@ type Payment struct {
 	Method            TransactionMethod
 	Status            PaymentStatus
 	ExternalReference *string
-	ReceivedAt        time.Time
+	ReceivedAt        time.Time // when it was sent, for a request that isn't paid
 	SettledAt         *time.Time
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
@@ -137,17 +143,9 @@ type UpdatePaymentInput struct {
 	ID                uuid.UUID
 	AmountCents       optional.Optional[int64]
 	Method            optional.Optional[TransactionMethod]
+	Status            optional.Optional[PaymentStatus]
 	ExternalReference optional.Optional[string] // null clears it
 	ReceivedAt        optional.Optional[time.Time]
-}
-
-// SetPaymentStatusInput only applies if the payment's status is still From and
-// it isn't voided
-type SetPaymentStatusInput struct {
-	ID        uuid.UUID
-	From      PaymentStatus
-	To        PaymentStatus
-	SettledAt *time.Time
 }
 
 type CreateChargeInput struct {
@@ -164,6 +162,14 @@ type AccountBalance struct {
 	StudentID    uuid.UUID
 	BalanceCents int64
 	Totals       LedgerTotals
+	Unpaid       []UnpaidCharge // oldest first, and adds up to BalanceCents
+	LastPayment  *Payment
+}
+
+// UnpaidCharge is a charge that payments haven't covered, or not all of it
+type UnpaidCharge struct {
+	Charge      Charge
+	UnpaidCents int64
 }
 
 // AddPaymentMethodInput needs the details for its Method: Zelle, PaypalHandle or
@@ -240,6 +246,11 @@ type BillingProfileResponse struct {
 	UpdatedAt                time.Time  `json:"updated_at"`
 }
 
+type BillingProfileSummaryResponse struct {
+	BillingProfileResponse
+	PreferredPaymentMethod *PaymentMethodResponse `json:"preferred_payment_method"`
+}
+
 type ZelleBody struct {
 	RecipientName string  `json:"recipient_name"`
 	PhoneNumber   *string `json:"phone_number"`
@@ -283,6 +294,7 @@ type RecordPaymentRequest struct {
 type PatchPaymentRequest struct {
 	AmountCents       optional.Optional[int64]             `json:"amount_cents"`
 	Method            optional.Optional[TransactionMethod] `json:"method"`
+	Status            optional.Optional[PaymentStatus]     `json:"status"`
 	ExternalReference optional.Optional[string]            `json:"external_reference"`
 	ReceivedAt        optional.Optional[time.Time]         `json:"received_at"`
 }
@@ -331,11 +343,18 @@ type ChargeResponse struct {
 }
 
 type AccountBalanceResponse struct {
-	StudentID     uuid.UUID `json:"student_id"`
-	BalanceCents  int64     `json:"balance_cents"`
-	ChargedCents  int64     `json:"charged_cents"`
-	PendingCents  int64     `json:"pending_cents"`
-	ClearedCents  int64     `json:"cleared_cents"`
-	BouncedCents  int64     `json:"bounced_cents"`
-	RefundedCents int64     `json:"refunded_cents"`
+	StudentID     uuid.UUID              `json:"student_id"`
+	BalanceCents  int64                  `json:"balance_cents"`
+	ChargedCents  int64                  `json:"charged_cents"`
+	PendingCents  int64                  `json:"pending_cents"`
+	ClearedCents  int64                  `json:"cleared_cents"`
+	BouncedCents  int64                  `json:"bounced_cents"`
+	RefundedCents int64                  `json:"refunded_cents"`
+	Unpaid        []UnpaidChargeResponse `json:"unpaid"`
+	LastPayment   *PaymentResponse       `json:"last_payment"`
+}
+
+type UnpaidChargeResponse struct {
+	ChargeResponse
+	UnpaidCents int64 `json:"unpaid_cents"`
 }

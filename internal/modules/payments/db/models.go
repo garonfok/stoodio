@@ -17,7 +17,6 @@ type PaymentsChargeSource string
 const (
 	PaymentsChargeSourceLessonOccurrence PaymentsChargeSource = "lesson_occurrence"
 	PaymentsChargeSourceLateFee          PaymentsChargeSource = "late_fee"
-	PaymentsChargeSourceMonthlyRetainer  PaymentsChargeSource = "monthly_retainer"
 	PaymentsChargeSourceManualAdjustment PaymentsChargeSource = "manual_adjustment"
 )
 

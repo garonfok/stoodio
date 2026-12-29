@@ -27,11 +27,11 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error, 
 		http.Error(w, err.Error(), http.StatusNotFound)
 
 	case errors.Is(err, ErrBillingProfileExists), errors.Is(err, ErrPaymentMethodExists), errors.Is(err, ErrIdempotencyKeyReused),
-		errors.Is(err, ErrPaymentNotActive), errors.Is(err, ErrPaymentStatusConflict), errors.Is(err, ErrInvalidStatusChange),
-		errors.Is(err, ErrChargeExists), errors.Is(err, ErrChargeNotActive):
+		errors.Is(err, ErrPaymentNotActive), errors.Is(err, ErrChargeExists), errors.Is(err, ErrChargeNotActive):
 		http.Error(w, err.Error(), http.StatusConflict)
 
-	case errors.Is(err, ErrInvalidPaymentMethodDetails), errors.Is(err, ErrInvalidChargeSource), errors.Is(err, ErrInvalidDateRange):
+	case errors.Is(err, ErrInvalidPaymentMethodDetails), errors.Is(err, ErrInvalidNewPaymentStatus),
+		errors.Is(err, ErrInvalidChargeSource), errors.Is(err, ErrInvalidDateRange):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 
 	default:
@@ -43,6 +43,7 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, err error, 
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	// Billing profiles
 	mux.HandleFunc("POST /billing-profiles", h.handleCreateBillingProfile)
+	mux.HandleFunc("GET /billing-profiles", h.handleListBillingProfiles)
 	mux.HandleFunc("GET /billing-profiles/missing", h.handleListMissingBillingProfiles)
 	mux.HandleFunc("PATCH /billing-profiles/{id}", h.handlePatchBillingProfile)
 	mux.HandleFunc("DELETE /billing-profiles/{id}", h.handleDeleteBillingProfile)
@@ -55,17 +56,16 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 	// Payments
 	mux.HandleFunc("POST /payments", h.handleRecordPayment)
+	mux.HandleFunc("GET /payments", h.handleListPayments)
 	mux.HandleFunc("GET /payments/pending", h.handleListPendingPayments)
 	mux.HandleFunc("GET /payments/received", h.handleGetReceived)
 	mux.HandleFunc("GET /payments/{id}", h.handleGetPayment)
 	mux.HandleFunc("PATCH /payments/{id}", h.handlePatchPayment)
-	mux.HandleFunc("POST /payments/{id}/clear", h.handleClearPayment)
-	mux.HandleFunc("POST /payments/{id}/bounce", h.handleBouncePayment)
-	mux.HandleFunc("POST /payments/{id}/refund", h.handleRefundPayment)
 	mux.HandleFunc("POST /payments/{id}/void", h.handleVoidPayment)
 
 	// Charges
 	mux.HandleFunc("POST /charges", h.handleAddCharge)
+	mux.HandleFunc("GET /charges", h.handleListCharges)
 	mux.HandleFunc("POST /charges/{id}/replace", h.handleReplaceCharge)
 	mux.HandleFunc("POST /charges/{id}/void", h.handleVoidCharge)
 
@@ -98,6 +98,15 @@ func (h *Handler) handleCreateBillingProfile(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	httpx.WriteJSON(w, r, http.StatusCreated, BillingProfileResponse(profile))
+}
+
+func (h *Handler) handleListBillingProfiles(w http.ResponseWriter, r *http.Request) {
+	profiles, err := h.service.ListBillingProfiles(r.Context())
+	if err != nil {
+		h.writeError(w, r, err, "Failed to list billing profiles")
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, list.Map(profiles, toBillingProfileSummaryResponse))
 }
 
 func (h *Handler) handleListMissingBillingProfiles(w http.ResponseWriter, r *http.Request) {
@@ -270,6 +279,24 @@ func (h *Handler) handleGetPayment(w http.ResponseWriter, r *http.Request) {
 	h.respondWithPayment(w, r, h.service.GetPayment, "Failed to get payment")
 }
 
+func (h *Handler) handleListPayments(w http.ResponseWriter, r *http.Request) {
+	startsAt, ok := httpx.ReadOptionalTimeQuery(w, r, "starts_at")
+	if !ok {
+		return
+	}
+	endsAt, ok := httpx.ReadOptionalTimeQuery(w, r, "ends_at")
+	if !ok {
+		return
+	}
+
+	payments, err := h.service.ListPayments(r.Context(), startsAt, endsAt)
+	if err != nil {
+		h.writeError(w, r, err, "Failed to list payments")
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, list.Map(payments, toPaymentResponse))
+}
+
 func (h *Handler) handleListPendingPayments(w http.ResponseWriter, r *http.Request) {
 	payments, err := h.service.ListPendingPayments(r.Context())
 	if err != nil {
@@ -311,6 +338,7 @@ func (h *Handler) handlePatchPayment(w http.ResponseWriter, r *http.Request) {
 		ID:                id,
 		AmountCents:       body.AmountCents,
 		Method:            body.Method,
+		Status:            body.Status,
 		ExternalReference: body.ExternalReference,
 		ReceivedAt:        body.ReceivedAt,
 	})
@@ -319,18 +347,6 @@ func (h *Handler) handlePatchPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, r, http.StatusOK, toPaymentResponse(payment))
-}
-
-func (h *Handler) handleClearPayment(w http.ResponseWriter, r *http.Request) {
-	h.changePaymentStatus(w, r, PSCleared, "Failed to clear payment")
-}
-
-func (h *Handler) handleBouncePayment(w http.ResponseWriter, r *http.Request) {
-	h.changePaymentStatus(w, r, PSBounced, "Failed to bounce payment")
-}
-
-func (h *Handler) handleRefundPayment(w http.ResponseWriter, r *http.Request) {
-	h.changePaymentStatus(w, r, PSRefunded, "Failed to refund payment")
 }
 
 func (h *Handler) handleVoidPayment(w http.ResponseWriter, r *http.Request) {
@@ -382,6 +398,24 @@ func (h *Handler) handleAddCharge(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleReplaceCharge returns the new charge, which has a different id
+func (h *Handler) handleListCharges(w http.ResponseWriter, r *http.Request) {
+	startsOn, ok := httpx.ReadOptionalDateQuery(w, r, "starts_on")
+	if !ok {
+		return
+	}
+	endsOn, ok := httpx.ReadOptionalDateQuery(w, r, "ends_on")
+	if !ok {
+		return
+	}
+
+	charges, err := h.service.ListCharges(r.Context(), startsOn, endsOn)
+	if err != nil {
+		h.writeError(w, r, err, "Failed to list charges")
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, list.Map(charges, toChargeResponse))
+}
+
 func (h *Handler) handleReplaceCharge(w http.ResponseWriter, r *http.Request) {
 	id, ok := httpx.ReadUUID(w, r, "id", "charge")
 	if !ok {
@@ -479,12 +513,6 @@ func (h *Handler) respondWithPayment(w http.ResponseWriter, r *http.Request, act
 	httpx.WriteJSON(w, r, http.StatusOK, toPaymentResponse(payment))
 }
 
-func (h *Handler) changePaymentStatus(w http.ResponseWriter, r *http.Request, to PaymentStatus, msg string) {
-	h.respondWithPayment(w, r, func(ctx context.Context, id uuid.UUID) (Payment, error) {
-		return h.service.ChangePaymentStatus(ctx, id, to)
-	}, msg)
-}
-
 // readIdempotencyKey reads the key that stops a double-click or a retry from
 // saving the same thing twice. The UI makes one when the form opens
 func readIdempotencyKey(w http.ResponseWriter, r *http.Request) (key uuid.UUID, ok bool) {
@@ -494,6 +522,17 @@ func readIdempotencyKey(w http.ResponseWriter, r *http.Request) (key uuid.UUID, 
 		return uuid.Nil, false
 	}
 	return key, true
+}
+
+func toBillingProfileSummaryResponse(summary BillingProfileSummary) BillingProfileSummaryResponse {
+	response := BillingProfileSummaryResponse{
+		BillingProfileResponse: BillingProfileResponse(summary.Profile),
+	}
+	if summary.PreferredMethod != nil {
+		method := toPaymentMethodResponse(*summary.PreferredMethod)
+		response.PreferredPaymentMethod = &method
+	}
+	return response
 }
 
 func toPaymentMethodResponse(method PaymentMethod) PaymentMethodResponse {
@@ -536,5 +575,14 @@ func toAccountBalanceResponse(balance AccountBalance) AccountBalanceResponse {
 		ClearedCents:  balance.Totals.ClearedCents,
 		BouncedCents:  balance.Totals.BouncedCents,
 		RefundedCents: balance.Totals.RefundedCents,
+		Unpaid:        list.Map(balance.Unpaid, toUnpaidChargeResponse),
+		LastPayment:   (*PaymentResponse)(balance.LastPayment),
+	}
+}
+
+func toUnpaidChargeResponse(unpaid UnpaidCharge) UnpaidChargeResponse {
+	return UnpaidChargeResponse{
+		ChargeResponse: toChargeResponse(unpaid.Charge),
+		UnpaidCents:    unpaid.UnpaidCents,
 	}
 }

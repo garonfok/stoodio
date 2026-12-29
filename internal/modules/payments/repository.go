@@ -20,6 +20,7 @@ type Repository interface {
 	GetBillingProfileByStudent(ctx context.Context, studentId uuid.UUID) (BillingProfile, error)
 	UpdateBillingProfile(ctx context.Context, input UpdateBillingProfileInput) (BillingProfile, error)
 	DeleteBillingProfile(ctx context.Context, id uuid.UUID) error
+	ListBillingProfiles(ctx context.Context) ([]BillingProfile, error)
 	ListBilledStudentIDs(ctx context.Context) ([]uuid.UUID, error)
 
 	// Payment methods
@@ -28,6 +29,7 @@ type Repository interface {
 	CreatePaypalDetails(ctx context.Context, paymentMethodId uuid.UUID, handle string) error
 	CreateVenmoDetails(ctx context.Context, paymentMethodId uuid.UUID, username string) error
 	ListPaymentMethods(ctx context.Context, billingProfileId uuid.UUID) ([]PaymentMethod, error)
+	ListPreferredPaymentMethods(ctx context.Context) ([]PaymentMethod, error)
 	UpdateZelleDetails(ctx context.Context, paymentMethodId uuid.UUID, details ZelleDetails) error
 	UpdatePaypalDetails(ctx context.Context, paymentMethodId uuid.UUID, handle string) error
 	UpdateVenmoDetails(ctx context.Context, paymentMethodId uuid.UUID, username string) error
@@ -36,17 +38,18 @@ type Repository interface {
 	// Payments
 	CreatePayment(ctx context.Context, input CreatePaymentInput) (payment Payment, created bool, err error)
 	GetPayment(ctx context.Context, id uuid.UUID) (Payment, error)
+	ListPayments(ctx context.Context, startsAt *time.Time, endsAt *time.Time) ([]Payment, error)
 	ListPaymentsByStudent(ctx context.Context, studentId uuid.UUID) ([]Payment, error)
 	ListPendingPayments(ctx context.Context) ([]Payment, error)
 	SumClearedPayments(ctx context.Context, startsAt time.Time, endsAt time.Time) (int64, error)
-	UpdatePayment(ctx context.Context, input UpdatePaymentInput) (Payment, error)
-	SetPaymentStatus(ctx context.Context, input SetPaymentStatusInput) (Payment, error)
+	UpdatePayment(ctx context.Context, input UpdatePaymentInput, settledAt *time.Time) (Payment, error)
 	VoidPayment(ctx context.Context, id uuid.UUID, voidedAt time.Time) (Payment, error)
 
 	// Charges
 	CreateCharge(ctx context.Context, input CreateChargeInput) (Charge, error)
 	GetCharge(ctx context.Context, id uuid.UUID) (Charge, error)
 	GetActiveChargeBySource(ctx context.Context, sourceType ChargeSource, sourceId string) (Charge, error)
+	ListCharges(ctx context.Context, startsOn *time.Time, endsOn *time.Time) ([]Charge, error)
 	ListChargesByStudent(ctx context.Context, studentId uuid.UUID) ([]Charge, error)
 	VoidCharge(ctx context.Context, id uuid.UUID, voidedAt time.Time) (Charge, error)
 
@@ -119,6 +122,14 @@ func (r *repository) DeleteBillingProfile(ctx context.Context, id uuid.UUID) err
 	return database.MapNotFound(err, ErrBillingProfileNotFound, "failed to delete billing profile")
 }
 
+func (r *repository) ListBillingProfiles(ctx context.Context) ([]BillingProfile, error) {
+	records, err := r.q(ctx).ListBillingProfiles(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list billing profiles: %w", err)
+	}
+	return list.Map(records, toBillingProfile), nil
+}
+
 // ListBilledStudentIDs lists the students who have a billing profile
 func (r *repository) ListBilledStudentIDs(ctx context.Context) ([]uuid.UUID, error) {
 	ids, err := r.q(ctx).ListBilledStudentIDs(ctx)
@@ -186,6 +197,18 @@ func (r *repository) ListPaymentMethods(ctx context.Context, billingProfileId uu
 		return nil, fmt.Errorf("failed to list payment methods: %w", err)
 	}
 	return list.Map(records, toPaymentMethod), nil
+}
+
+// ListPreferredPaymentMethods lists the way each student usually pays. It leaves out
+// students who don't have one
+func (r *repository) ListPreferredPaymentMethods(ctx context.Context) ([]PaymentMethod, error) {
+	records, err := r.q(ctx).ListPreferredPaymentMethods(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list preferred payment methods: %w", err)
+	}
+	return list.Map(records, func(record payments.ListPreferredPaymentMethodsRow) PaymentMethod {
+		return toPaymentMethod(payments.ListPaymentMethodsByBillingProfileRow(record))
+	}), nil
 }
 
 func (r *repository) UpdateZelleDetails(ctx context.Context, paymentMethodId uuid.UUID, details ZelleDetails) error {
@@ -260,11 +283,23 @@ func (r *repository) GetPayment(ctx context.Context, id uuid.UUID) (Payment, err
 	return toPayment(record), nil
 }
 
+// ListPayments leaves out voided payments. Nil leaves that end of the range open
+func (r *repository) ListPayments(ctx context.Context, startsAt *time.Time, endsAt *time.Time) ([]Payment, error) {
+	records, err := r.q(ctx).ListPayments(ctx, payments.ListPaymentsParams{
+		StartsAt: startsAt,
+		EndsAt:   endsAt,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to list payments: %w", err)
+	}
+	return list.Map(records, toPayment), nil
+}
+
 // ListPaymentsByStudent includes voided payments
 func (r *repository) ListPaymentsByStudent(ctx context.Context, studentId uuid.UUID) ([]Payment, error) {
 	records, err := r.q(ctx).ListPaymentsByStudent(ctx, studentId)
 	if err != nil {
-		return nil, fmt.Errorf("failed to list payments: %w", err)
+		return nil, fmt.Errorf("failed to list student's payments: %w", err)
 	}
 	return list.Map(records, toPayment), nil
 }
@@ -290,33 +325,20 @@ func (r *repository) SumClearedPayments(ctx context.Context, startsAt time.Time,
 	return cents, nil
 }
 
-func (r *repository) UpdatePayment(ctx context.Context, input UpdatePaymentInput) (Payment, error) {
+// UpdatePayment changes only what input sets, but always saves settledAt
+func (r *repository) UpdatePayment(ctx context.Context, input UpdatePaymentInput, settledAt *time.Time) (Payment, error) {
 	record, err := r.q(ctx).UpdatePayment(ctx, payments.UpdatePaymentParams{
 		ID:                      input.ID,
 		AmountCents:             input.AmountCents.Value,
 		TransactionMethod:       (*payments.PaymentsTransactionMethod)(input.Method.Value),
+		Status:                  (*payments.PaymentsPaymentStatus)(input.Status.Value),
 		ReceivedAt:              input.ReceivedAt.Value,
+		SettledAt:               settledAt,
 		UpdateExternalReference: input.ExternalReference.IsSet,
 		ExternalReference:       input.ExternalReference.Value,
 	})
 	if err != nil {
 		return Payment{}, database.MapNotFound(err, ErrPaymentNotActive, "failed to update payment")
-	}
-	return toPayment(record), nil
-}
-
-// SetPaymentStatus returns ErrPaymentStatusConflict if the status is no longer
-// input.From, or the payment was voided. The service has already read the
-// payment, so it does exist
-func (r *repository) SetPaymentStatus(ctx context.Context, input SetPaymentStatusInput) (Payment, error) {
-	record, err := r.q(ctx).UpdatePaymentStatus(ctx, payments.UpdatePaymentStatusParams{
-		ID:             input.ID,
-		ExpectedStatus: payments.PaymentsPaymentStatus(input.From),
-		Status:         payments.PaymentsPaymentStatus(input.To),
-		SettledAt:      input.SettledAt,
-	})
-	if err != nil {
-		return Payment{}, database.MapNotFound(err, ErrPaymentStatusConflict, "failed to set payment status")
 	}
 	return toPayment(record), nil
 }
@@ -374,11 +396,23 @@ func (r *repository) GetActiveChargeBySource(ctx context.Context, sourceType Cha
 	return toCharge(record), nil
 }
 
+// ListCharges leaves out voided charges. Nil leaves that end of the range open
+func (r *repository) ListCharges(ctx context.Context, startsOn *time.Time, endsOn *time.Time) ([]Charge, error) {
+	records, err := r.q(ctx).ListCharges(ctx, payments.ListChargesParams{
+		StartsOn: startsOn,
+		EndsOn:   endsOn,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to list charges: %w", err)
+	}
+	return list.Map(records, toCharge), nil
+}
+
 // ListChargesByStudent includes voided charges
 func (r *repository) ListChargesByStudent(ctx context.Context, studentId uuid.UUID) ([]Charge, error) {
 	records, err := r.q(ctx).ListChargesByStudent(ctx, studentId)
 	if err != nil {
-		return nil, fmt.Errorf("failed to list charges: %w", err)
+		return nil, fmt.Errorf("failed to list student's charges: %w", err)
 	}
 	return list.Map(records, toCharge), nil
 }

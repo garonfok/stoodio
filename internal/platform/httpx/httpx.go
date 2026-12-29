@@ -43,6 +43,30 @@ func ReadTimeQuery(w http.ResponseWriter, r *http.Request, name string) (value t
 	return value, true
 }
 
+// ReadOptionalTimeQuery is ReadTimeQuery for a time that can be left out. The value
+// is nil if it was
+func ReadOptionalTimeQuery(w http.ResponseWriter, r *http.Request, name string) (value *time.Time, ok bool) {
+	return readOptionalQuery(w, r, name, time.RFC3339, "2027-01-04T08:00:00Z")
+}
+
+// ReadOptionalDateQuery reads a date that can be left out, e.g. ?starts_on=2027-01-04
+func ReadOptionalDateQuery(w http.ResponseWriter, r *http.Request, name string) (value *time.Time, ok bool) {
+	return readOptionalQuery(w, r, name, time.DateOnly, "2027-01-04")
+}
+
+func readOptionalQuery(w http.ResponseWriter, r *http.Request, name string, layout string, example string) (*time.Time, bool) {
+	text := r.URL.Query().Get(name)
+	if text == "" {
+		return nil, true
+	}
+	value, err := time.Parse(layout, text)
+	if err != nil {
+		http.Error(w, name+" must look like "+example, http.StatusBadRequest)
+		return nil, false
+	}
+	return &value, true
+}
+
 // ReadBody decodes and validates a JSON body
 func ReadBody[T interface{ Validate() error }](w http.ResponseWriter, r *http.Request) (body T, ok bool) {
 	if err := decodeJSON(w, r, &body); err != nil {

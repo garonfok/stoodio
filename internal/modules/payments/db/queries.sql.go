@@ -547,6 +547,101 @@ func (q *Queries) ListBilledStudentIDs(ctx context.Context) ([]uuid.UUID, error)
 	return items, nil
 }
 
+const listBillingProfiles = `-- name: ListBillingProfiles :many
+SELECT
+  id, student_id, default_rate_cents, preferred_payment_method_id, created_at, updated_at
+FROM
+  payments.billing_profiles
+ORDER BY
+  created_at ASC,
+  id ASC
+`
+
+// Retrieves every student's billing profile
+func (q *Queries) ListBillingProfiles(ctx context.Context) ([]PaymentsBillingProfile, error) {
+	rows, err := q.db.Query(ctx, listBillingProfiles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PaymentsBillingProfile{}
+	for rows.Next() {
+		var i PaymentsBillingProfile
+		if err := rows.Scan(
+			&i.ID,
+			&i.StudentID,
+			&i.DefaultRateCents,
+			&i.PreferredPaymentMethodID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCharges = `-- name: ListCharges :many
+SELECT
+  id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at, charge_date
+FROM
+  payments.charges
+WHERE
+  voided_at IS NULL
+  AND (
+    $1::DATE IS NULL
+    OR charge_date >= $1::DATE
+  )
+  AND (
+    $2::DATE IS NULL
+    OR charge_date < $2::DATE
+  )
+ORDER BY
+  charge_date DESC,
+  id DESC
+`
+
+type ListChargesParams struct {
+	StartsOn *time.Time `json:"starts_on"`
+	EndsOn   *time.Time `json:"ends_on"`
+}
+
+// Retrieves every student's charges, newest first. Leaves out voided ones. Null
+// leaves that end of the range open
+func (q *Queries) ListCharges(ctx context.Context, arg ListChargesParams) ([]PaymentsCharge, error) {
+	rows, err := q.db.Query(ctx, listCharges, arg.StartsOn, arg.EndsOn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PaymentsCharge{}
+	for rows.Next() {
+		var i PaymentsCharge
+		if err := rows.Scan(
+			&i.ID,
+			&i.StudentID,
+			&i.AmountCents,
+			&i.Description,
+			&i.SourceType,
+			&i.SourceID,
+			&i.CreatedAt,
+			&i.VoidedAt,
+			&i.ChargeDate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChargesByStudent = `-- name: ListChargesByStudent :many
 SELECT
   id, student_id, amount_cents, description, source_type, source_id, created_at, voided_at, charge_date
@@ -770,6 +865,66 @@ func (q *Queries) ListPaymentMethodsByBillingProfile(ctx context.Context, billin
 	return items, nil
 }
 
+const listPayments = `-- name: ListPayments :many
+SELECT
+  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key, voided_at
+FROM
+  payments.payments
+WHERE
+  voided_at IS NULL
+  AND (
+    $1::TIMESTAMPTZ IS NULL
+    OR received_at >= $1::TIMESTAMPTZ
+  )
+  AND (
+    $2::TIMESTAMPTZ IS NULL
+    OR received_at < $2::TIMESTAMPTZ
+  )
+ORDER BY
+  received_at DESC,
+  id DESC
+`
+
+type ListPaymentsParams struct {
+	StartsAt *time.Time `json:"starts_at"`
+	EndsAt   *time.Time `json:"ends_at"`
+}
+
+// Retrieves every student's payments, newest first. Leaves out voided ones. Null
+// leaves that end of the range open
+func (q *Queries) ListPayments(ctx context.Context, arg ListPaymentsParams) ([]PaymentsPayment, error) {
+	rows, err := q.db.Query(ctx, listPayments, arg.StartsAt, arg.EndsAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PaymentsPayment{}
+	for rows.Next() {
+		var i PaymentsPayment
+		if err := rows.Scan(
+			&i.ID,
+			&i.StudentID,
+			&i.AmountCents,
+			&i.TransactionMethod,
+			&i.Status,
+			&i.ExternalReference,
+			&i.ReceivedAt,
+			&i.SettledAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.IdempotencyKey,
+			&i.VoidedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPaymentsByStudent = `-- name: ListPaymentsByStudent :many
 SELECT
   id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key, voided_at
@@ -864,6 +1019,74 @@ func (q *Queries) ListPendingPayments(ctx context.Context) ([]PaymentsPayment, e
 	return items, nil
 }
 
+const listPreferredPaymentMethods = `-- name: ListPreferredPaymentMethods :many
+SELECT
+  m.id,
+  m.billing_profile_id,
+  m.method,
+  m.created_at,
+  TRUE::BOOLEAN AS is_preferred,
+  z.recipient_name AS zelle_recipient_name,
+  z.phone_number AS zelle_phone_number,
+  z.email AS zelle_email,
+  z.zelle_tag,
+  p.handle AS paypal_handle,
+  v.username AS venmo_username
+FROM
+  payments.payment_methods m
+  INNER JOIN payments.billing_profiles bp ON bp.preferred_payment_method_id = m.id
+  LEFT JOIN payments.payment_method_zelle z ON z.payment_method_id = m.id
+  LEFT JOIN payments.payment_method_paypal p ON p.payment_method_id = m.id
+  LEFT JOIN payments.payment_method_venmo v ON v.payment_method_id = m.id
+`
+
+type ListPreferredPaymentMethodsRow struct {
+	ID                 uuid.UUID                 `json:"id"`
+	BillingProfileID   uuid.UUID                 `json:"billing_profile_id"`
+	Method             PaymentsTransactionMethod `json:"method"`
+	CreatedAt          time.Time                 `json:"created_at"`
+	IsPreferred        bool                      `json:"is_preferred"`
+	ZelleRecipientName *string                   `json:"zelle_recipient_name"`
+	ZellePhoneNumber   *string                   `json:"zelle_phone_number"`
+	ZelleEmail         *string                   `json:"zelle_email"`
+	ZelleTag           *string                   `json:"zelle_tag"`
+	PaypalHandle       *string                   `json:"paypal_handle"`
+	VenmoUsername      *string                   `json:"venmo_username"`
+}
+
+// Retrieves the payment method each student usually uses, with its details
+func (q *Queries) ListPreferredPaymentMethods(ctx context.Context) ([]ListPreferredPaymentMethodsRow, error) {
+	rows, err := q.db.Query(ctx, listPreferredPaymentMethods)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPreferredPaymentMethodsRow{}
+	for rows.Next() {
+		var i ListPreferredPaymentMethodsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BillingProfileID,
+			&i.Method,
+			&i.CreatedAt,
+			&i.IsPreferred,
+			&i.ZelleRecipientName,
+			&i.ZellePhoneNumber,
+			&i.ZelleEmail,
+			&i.ZelleTag,
+			&i.PaypalHandle,
+			&i.VenmoUsername,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sumClearedPayments = `-- name: SumClearedPayments :one
 SELECT
   COALESCE(SUM(amount_cents), 0)::BIGINT AS received_cents
@@ -937,13 +1160,15 @@ UPDATE payments.payments
 SET
   amount_cents = COALESCE($1, amount_cents),
   transaction_method = COALESCE($2, transaction_method),
-  received_at = COALESCE($3, received_at),
+  status = COALESCE($3, status),
+  received_at = COALESCE($4, received_at),
+  settled_at = $5::TIMESTAMPTZ,
   external_reference = CASE
-    WHEN $4::BOOLEAN THEN $5::TEXT
+    WHEN $6::BOOLEAN THEN $7::TEXT
     ELSE external_reference
   END
 WHERE
-  id = $6
+  id = $8
   AND voided_at IS NULL
 RETURNING
   id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key, voided_at
@@ -952,19 +1177,24 @@ RETURNING
 type UpdatePaymentParams struct {
 	AmountCents             *int64                     `json:"amount_cents"`
 	TransactionMethod       *PaymentsTransactionMethod `json:"transaction_method"`
+	Status                  *PaymentsPaymentStatus     `json:"status"`
 	ReceivedAt              *time.Time                 `json:"received_at"`
+	SettledAt               *time.Time                 `json:"settled_at"`
 	UpdateExternalReference bool                       `json:"update_external_reference"`
 	ExternalReference       *string                    `json:"external_reference"`
 	ID                      uuid.UUID                  `json:"id"`
 }
 
 // Updates a payment and returns the updated record. Returns no rows if it
-// doesn't exist or is voided. Null leaves a required field as it is
+// doesn't exist or is voided. Null leaves a required field as it is, but clears
+// settled_at
 func (q *Queries) UpdatePayment(ctx context.Context, arg UpdatePaymentParams) (PaymentsPayment, error) {
 	row := q.db.QueryRow(ctx, updatePayment,
 		arg.AmountCents,
 		arg.TransactionMethod,
+		arg.Status,
 		arg.ReceivedAt,
+		arg.SettledAt,
 		arg.UpdateExternalReference,
 		arg.ExternalReference,
 		arg.ID,
@@ -1066,52 +1296,6 @@ func (q *Queries) UpdatePaymentMethodZelle(ctx context.Context, arg UpdatePaymen
 	var payment_method_id uuid.UUID
 	err := row.Scan(&payment_method_id)
 	return payment_method_id, err
-}
-
-const updatePaymentStatus = `-- name: UpdatePaymentStatus :one
-UPDATE payments.payments
-SET
-  status = $1::payments.payment_status,
-  settled_at = $2::TIMESTAMPTZ
-WHERE
-  id = $3
-  AND status = $4::payments.payment_status
-  AND voided_at IS NULL
-RETURNING
-  id, student_id, amount_cents, transaction_method, status, external_reference, received_at, settled_at, created_at, updated_at, idempotency_key, voided_at
-`
-
-type UpdatePaymentStatusParams struct {
-	Status         PaymentsPaymentStatus `json:"status"`
-	SettledAt      *time.Time            `json:"settled_at"`
-	ID             uuid.UUID             `json:"id"`
-	ExpectedStatus PaymentsPaymentStatus `json:"expected_status"`
-}
-
-// Updates a payment status and returns the updated record
-func (q *Queries) UpdatePaymentStatus(ctx context.Context, arg UpdatePaymentStatusParams) (PaymentsPayment, error) {
-	row := q.db.QueryRow(ctx, updatePaymentStatus,
-		arg.Status,
-		arg.SettledAt,
-		arg.ID,
-		arg.ExpectedStatus,
-	)
-	var i PaymentsPayment
-	err := row.Scan(
-		&i.ID,
-		&i.StudentID,
-		&i.AmountCents,
-		&i.TransactionMethod,
-		&i.Status,
-		&i.ExternalReference,
-		&i.ReceivedAt,
-		&i.SettledAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.IdempotencyKey,
-		&i.VoidedAt,
-	)
-	return i, err
 }
 
 const voidCharge = `-- name: VoidCharge :one

@@ -11,3 +11,13 @@ func Map[T, U any](items []T, convert func(T) U) []U {
 	}
 	return result
 }
+
+// GroupBy splits items by key, and keeps their order in each group
+func GroupBy[T any, K comparable](items []T, key func(T) K) map[K][]T {
+	groups := map[K][]T{}
+	for _, item := range items {
+		k := key(item)
+		groups[k] = append(groups[k], item)
+	}
+	return groups
+}
