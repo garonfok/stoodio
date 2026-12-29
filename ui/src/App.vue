@@ -92,26 +92,26 @@ function openStudent(studentId: string) {
       </div>
       <p v-else role="status">Loading…</p>
     </main>
-    <HomePage v-else-if="active === 'Home'" :key="zone" />
+    <HomePage v-else-if="active === 'Home'" :key="`home ${zone}`" />
     <LessonsPage
       v-else-if="active === 'Lessons'"
-      :key="zone"
+      :key="`lessons ${zone}`"
       :initial-student-id="lessonsOf"
       :initial-lesson="linkedLesson"
     />
     <StudentsPage
       v-else-if="active === 'Students'"
-      :key="`${visit} ${zone}`"
+      :key="`students ${visit} ${zone}`"
       :initial-student-id="linkedStudentId"
       @open-lessons="openLessons"
     />
     <BillingsPage
       v-else-if="active === 'Billings'"
-      :key="`${visit} ${zone}`"
+      :key="`billings ${visit} ${zone}`"
       @open-lesson="openLesson"
       @open-student="openStudent"
     />
-    <ReportsPage v-else-if="active === 'Reports'" :key="zone" />
+    <ReportsPage v-else-if="active === 'Reports'" :key="`reports ${zone}`" />
     <SettingsPage v-else />
   </div>
 </template>
