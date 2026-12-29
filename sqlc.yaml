@@ -45,6 +45,21 @@ sql:
         emit_methods_with_db_argument: false
         emit_pointers_for_null_types: true
         omit_unused_structs: true # Leave out other modules' tables
+  # Settings
+  - engine: "postgresql"
+    queries: "internal/modules/settings/sql/"
+    schema: "sql/migrations"
+    gen:
+      go:
+        package: "settings"
+        out: "internal/modules/settings/db"
+        sql_package: "pgx/v5"
+        emit_json_tags: true
+        emit_interface: true
+        emit_empty_slices: true # Return [] instead of nil for empty results
+        emit_methods_with_db_argument: false
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true # Leave out other modules' tables
 # Shared by every module
 overrides:
   go:

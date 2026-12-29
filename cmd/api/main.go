@@ -3,6 +3,7 @@ package main
 import (
 	"api/internal/modules/payments"
 	"api/internal/modules/schedules"
+	"api/internal/modules/settings"
 	"api/internal/modules/students"
 	"api/internal/platform/database"
 	"context"
@@ -61,6 +62,7 @@ func run() error {
 	studentService := students.NewService(students.NewRepository(pool), uow)
 	paymentService := payments.NewService(payments.NewRepository(pool), uow, studentService, time.Now)
 	scheduleService := schedules.NewService(schedules.NewRepository(pool), uow, studentService, paymentService, time.Now)
+	settingsService := settings.NewService(settings.NewRepository(pool), uow)
 	studentService.OnLeave(scheduleService.CancelLessonsOnLeave)
 
 	// Wait for a running job before the deferred pool.Close above
@@ -78,6 +80,7 @@ func run() error {
 	students.NewHandler(studentService).RegisterRoutes(mux)
 	payments.NewHandler(paymentService).RegisterRoutes(mux)
 	schedules.NewHandler(scheduleService).RegisterRoutes(mux)
+	settings.NewHandler(settingsService).RegisterRoutes(mux)
 
 	return serve(mux, ":8080")
 }

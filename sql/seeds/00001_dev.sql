@@ -57,6 +57,27 @@ SELECT
   date_trunc('week', now() AT TIME ZONE 'America/Los_Angeles')::DATE AS monday;
 
 -- ---------------------------------------------------------------------------
+-- Settings
+-- ---------------------------------------------------------------------------
+
+-- Leaves them alone if they were changed already
+INSERT INTO
+  settings.studio (
+    timezone,
+    default_duration_mins,
+    default_rate_cents,
+    address_name,
+    address_line_1,
+    address_line_2,
+    locality,
+    administrative_area,
+    postal_code
+  )
+VALUES
+  ('America/Los_Angeles', 60, 8000, 'Main studio', '123 Example Avenue', 'Suite 4', 'Los Angeles', 'CA', '90012')
+ON CONFLICT (id) DO NOTHING;
+
+-- ---------------------------------------------------------------------------
 -- Students
 -- ---------------------------------------------------------------------------
 
@@ -720,7 +741,8 @@ TRUNCATE
   payments.payment_method_paypal,
   payments.payment_method_venmo,
   payments.payment_methods,
-  payments.billing_profiles
+  payments.billing_profiles,
+  settings.studio
 RESTART IDENTITY;
 
 ALTER TABLE payments.charges ENABLE TRIGGER charges_no_truncate;
