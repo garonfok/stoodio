@@ -78,3 +78,9 @@ Then open <http://localhost:5173>. Run `make` to see every other command.
 ## Maintainers
 
 - [Garon Fok](https://github.com/garonfok)
+
+## License
+
+Copyright (C) 2026 Garon Fok
+
+Stoodio is licensed under the [GNU Affero General Public License 3](LICENSE).
