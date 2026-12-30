@@ -91,23 +91,3 @@ ui-build: ## Type-check and build the UI
 .PHONY: ui-preview
 ui-preview: ## Serve the built UI on port 4173
 	cd ui && bun run preview
-
-.PHONY: ui-test
-ui-test: ## Run the UI unit tests once
-	cd ui && bun run test:unit --run $(ARGS)
-
-.PHONY: ui-test-watch
-ui-test-watch: ## Rerun the UI unit tests on every change
-	cd ui && bun run test:unit $(ARGS)
-
-.PHONY: ui-e2e-install
-ui-e2e-install: ## Install the browsers for the end-to-end tests
-	cd ui && bunx playwright install
-
-.PHONY: ui-e2e
-ui-e2e: ## Run the end-to-end tests: make ui-e2e ARGS=--project=chromium
-	cd ui && bun run test:e2e $(ARGS)
-
-.PHONY: ui-format
-ui-format: ## Format the UI code
-	cd ui && bun run fmt

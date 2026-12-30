@@ -46,7 +46,7 @@ async function save() {
     @close="$emit('close')"
     @saved="$emit('saved')"
   >
-    <p class="when">From {{ formatDay(startOf(first)) }}</p>
+    <p class="dialog-subtitle">From {{ formatDay(startOf(first)) }}</p>
     <p>{{ effect }}</p>
     <fieldset>
       <legend>Why {{ isPlural ? 'were they' : 'was it' }} cancelled?</legend>
@@ -61,10 +61,3 @@ async function save() {
     </fieldset>
   </FormDialog>
 </template>
-
-<style scoped>
-.when {
-  margin-top: -10px;
-  color: var(--text-muted);
-}
-</style>

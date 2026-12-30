@@ -1,4 +1,3 @@
-// src/theme.ts
 import type { MantineThemeOverride } from '@mantine-vue/core'
 
 // Class names for the parts of each Mantine component we use. Their styles are

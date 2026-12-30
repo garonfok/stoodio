@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import DateField from '../../components/DateField.vue'
 import FormDialog from '../../components/FormDialog.vue'
-import { parseDateInput, toApiDate, toDateInput } from '../../lib/dates'
+import { INVALID_DATE, parseDateInput, toApiDate, toDateInput } from '../../lib/dates'
 import { studioNow } from '../../lib/timeZone'
 import { describeOutcome, describeStanding, type Account } from './accounts'
 import { addCharge, newKey, type Charge } from './api'
@@ -33,7 +33,7 @@ let result: Charge
 async function save() {
   const day = parseDateInput(date.value)
   if (!day) {
-    dateError.value = 'Enter a date as YYYY/MM/DD, like 2027/01/06.'
+    dateError.value = INVALID_DATE
     return false
   }
   result = await addCharge(
@@ -57,7 +57,7 @@ async function save() {
     @close="$emit('close')"
     @saved="emit('saved', result)"
   >
-    <p class="about">
+    <p class="dialog-subtitle">
       Lessons are charged automatically. Use this for anything else, like books.
     </p>
     <label v-if="!isFixed" class="field">
@@ -108,11 +108,6 @@ async function save() {
 </template>
 
 <style scoped>
-.about {
-  margin-top: -10px;
-  color: var(--text-muted);
-}
-
 .row {
   display: grid;
   grid-template-columns: 1fr 1fr;

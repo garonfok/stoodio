@@ -16,7 +16,7 @@ VALUES
     sqlc.arg (day_of_week),
     sqlc.arg (start_time),
     sqlc.arg (timezone),
-    COALESCE(sqlc.narg (duration_mins)::INT, 60),
+    sqlc.arg (duration_mins),
     sqlc.arg (lesson_format),
     sqlc.narg (starts_on)
   )
@@ -82,7 +82,7 @@ VALUES
     sqlc.arg (student_id),
     sqlc.arg (scheduled_date),
     sqlc.arg (timezone),
-    COALESCE(sqlc.narg (duration_mins)::INT, 60),
+    sqlc.arg (duration_mins),
     sqlc.narg (notes),
     sqlc.arg (lesson_format)
   )

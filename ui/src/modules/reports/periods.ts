@@ -1,4 +1,4 @@
-import { addDays } from '../../lib/dates'
+import { addDays, startOfMonth } from '../../lib/dates'
 
 /** Includes start but not end. */
 export interface DateRange {
@@ -18,10 +18,7 @@ export type Period = (typeof PERIODS)[number]['value']
 /** The period up to the end of today. */
 export function currentRange(period: Period, now: Date): DateRange {
   const end = addDays(now, 1)
-  const start =
-    period === 'month'
-      ? new Date(now.getFullYear(), now.getMonth(), 1)
-      : addDays(end, -Number(period))
+  const start = period === 'month' ? startOfMonth(now) : addDays(end, -Number(period))
   return { start, end }
 }
 
@@ -35,7 +32,7 @@ export function previousRange(period: Period, now: Date): DateRange {
     return { start: addDays(start, -Number(period)), end: start }
   }
 
-  const previousStart = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+  const previousStart = startOfMonth(now, -1)
   const sameDay = addDays(previousStart, now.getDate())
   // March 31 has no match in February, so stop at the end of the month
   return { start: previousStart, end: sameDay < start ? sameDay : start }

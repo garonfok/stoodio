@@ -396,7 +396,6 @@ func (h *Handler) handleAddCharge(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, r, http.StatusCreated, toChargeResponse(charge))
 }
 
-// handleReplaceCharge returns the new charge, which has a different id
 func (h *Handler) handleListCharges(w http.ResponseWriter, r *http.Request) {
 	startsOn, ok := httpx.ReadOptionalDateQuery(w, r, "starts_on")
 	if !ok {
@@ -415,6 +414,7 @@ func (h *Handler) handleListCharges(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, r, http.StatusOK, list.Map(charges, toChargeResponse))
 }
 
+// handleReplaceCharge returns the new charge, which has a different id
 func (h *Handler) handleReplaceCharge(w http.ResponseWriter, r *http.Request) {
 	id, ok := httpx.ReadUUID(w, r, "id", "charge")
 	if !ok {

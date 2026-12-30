@@ -1,6 +1,6 @@
+import { addDays, startOfWeek } from '../../lib/dates'
 import type { Lesson } from '../schedules/api'
 import { startOf } from '../schedules/lessons'
-import { addDays, startOfWeek } from '../../lib/dates'
 import type { DateRange } from './periods'
 
 export interface LessonSummary {

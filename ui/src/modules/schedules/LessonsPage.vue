@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useMediaQuery } from '@mantine-vue/hooks'
 import { IconCalendarPlus, IconPlus } from '@tabler/icons-vue'
+import LoadError from '../../components/LoadError.vue'
 import PageHeader from '../../components/PageHeader.vue'
 import { formatMonth, isSameDay, startOfWeek } from '../../lib/dates'
 import { plural } from '../../lib/format'
@@ -14,6 +15,7 @@ import LessonsAgenda from './LessonsAgenda.vue'
 import LessonsToolbar, { type View } from './LessonsToolbar.vue'
 import MonthCalendar from './MonthCalendar.vue'
 import { useLessons } from './useLessons'
+import { nextHour } from './useLessonTime'
 import WeekCalendar from './WeekCalendar.vue'
 
 const props = defineProps<{
@@ -96,12 +98,6 @@ const toggle = (lesson: Lesson) =>
 /** When a new lesson starts, or undefined if the form is closed. */
 const adding = ref<Date>()
 
-function addAtNextHour() {
-  const start = studioNow()
-  start.setHours(start.getHours() + 1, 0, 0, 0)
-  adding.value = start
-}
-
 /** Shows a lesson that was just added or changed. */
 function show(saved: SavedLesson) {
   adding.value = undefined
@@ -131,7 +127,7 @@ function openWeek(day: Date) {
           type="button"
           class="button button-primary"
           :disabled="!data"
-          @click="addAtNextHour"
+          @click="adding = nextHour()"
         >
           <IconPlus :size="16" :stroke="1.75" />
           {{ isPhone ? 'Add' : 'Add lesson' }}
@@ -152,10 +148,7 @@ function openWeek(day: Date) {
 
       <p v-if="actionError" class="notice" role="alert">{{ actionError }}</p>
 
-      <div v-if="failed" class="load-error" role="alert">
-        <p>Your lessons couldn't be loaded.</p>
-        <button type="button" class="button" @click="load">Try again</button>
-      </div>
+      <LoadError v-if="failed" message="Your lessons couldn't be loaded." @retry="load" />
 
       <template v-else>
         <div v-if="missing" class="notice missing">
@@ -289,15 +282,6 @@ function openWeek(day: Date) {
 .missing strong {
   color: var(--text-strong);
   font-weight: 500;
-}
-
-.load-error {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  padding: 48px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
 }
 
 .split {

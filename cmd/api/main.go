@@ -50,12 +50,12 @@ func run() error {
 	databaseUrl := k.String("DATABASE_URL")
 	pool, err := pgxpool.New(dbCtx, databaseUrl)
 	if err != nil {
-		return fmt.Errorf("failed to open database connection: %v", err)
+		return fmt.Errorf("failed to open database connection: %w", err)
 	}
 	defer pool.Close()
 
 	if err := pool.Ping(dbCtx); err != nil {
-		return fmt.Errorf("failed to ping database: %v", err)
+		return fmt.Errorf("failed to ping database: %w", err)
 	}
 
 	uow := database.NewUoWManager(pool)
@@ -114,7 +114,7 @@ func serve(handler http.Handler, addr string) error {
 	defer shutdownCancel()
 
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("server forced to shutdown ungracefully: %v", err)
+		return fmt.Errorf("server forced to shutdown ungracefully: %w", err)
 	}
 
 	log.Println("Server exited properly")

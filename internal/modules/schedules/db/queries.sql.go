@@ -82,7 +82,7 @@ VALUES
     $2,
     $3,
     $4,
-    COALESCE($5::INT, 60),
+    $5,
     $6,
     $7
   )
@@ -95,7 +95,7 @@ type CreateLessonParams struct {
 	StudentID     uuid.UUID             `json:"student_id"`
 	ScheduledDate time.Time             `json:"scheduled_date"`
 	Timezone      string                `json:"timezone"`
-	DurationMins  *int32                `json:"duration_mins"`
+	DurationMins  int32                 `json:"duration_mins"`
 	Notes         *string               `json:"notes"`
 	LessonFormat  SchedulesLessonFormat `json:"lesson_format"`
 }
@@ -133,7 +133,7 @@ VALUES
     $2,
     $3,
     $4,
-    COALESCE($5::INT, 60),
+    $5,
     $6,
     $7
   )
@@ -146,7 +146,7 @@ type CreateScheduleParams struct {
 	DayOfWeek    SchedulesDayOfWeek    `json:"day_of_week"`
 	StartTime    time.Time             `json:"start_time"`
 	Timezone     string                `json:"timezone"`
-	DurationMins *int32                `json:"duration_mins"`
+	DurationMins int32                 `json:"duration_mins"`
 	LessonFormat SchedulesLessonFormat `json:"lesson_format"`
 	StartsOn     *time.Time            `json:"starts_on"`
 }

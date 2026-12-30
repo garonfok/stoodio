@@ -6,8 +6,8 @@ import {
   IconPencil,
   IconTrash,
 } from '@tabler/icons-vue'
+import LoadError from '../../components/LoadError.vue'
 import NotesForm from '../../components/NotesForm.vue'
-import { studioNow } from '../../lib/timeZone'
 import AccountCard from '../payments/AccountCard.vue'
 import { toAccount } from '../payments/accounts'
 import BillingDialog from '../payments/BillingDialog.vue'
@@ -17,6 +17,7 @@ import LessonForm from '../schedules/LessonForm.vue'
 import { startOf } from '../schedules/lessons'
 import PastLessonsCard from '../schedules/PastLessonsCard.vue'
 import UpcomingLessonsCard from '../schedules/UpcomingLessonsCard.vue'
+import { nextHour } from '../schedules/useLessonTime'
 import { fullName, setStudentActive, updateStudent, type Parent } from './api'
 import ContactLinks from './ContactLinks.vue'
 import DeleteStudentDialog from './DeleteStudentDialog.vue'
@@ -80,13 +81,6 @@ async function saveNotes(notes: string | null) {
   await updateStudent(props.studentId, { notes })
   await load()
 }
-
-/** Where to start when adding a lesson. */
-function nextHour() {
-  const start = studioNow()
-  start.setHours(start.getHours() + 1, 0, 0, 0)
-  return start
-}
 </script>
 
 <template>
@@ -96,10 +90,7 @@ function nextHour() {
       Students
     </button>
 
-    <div v-if="failed" class="load-error" role="alert">
-      <p>This student couldn't be loaded.</p>
-      <button type="button" class="button" @click="load">Try again</button>
-    </div>
+    <LoadError v-if="failed" message="This student couldn't be loaded." @retry="load" />
     <p v-else-if="!data" role="status">Loading…</p>
 
     <template v-else>
@@ -112,7 +103,7 @@ function nextHour() {
           <p class="instrument">{{ data.student.instrument }}</p>
           <div class="contact">
             <ContactLinks :contact="data.student" />
-            <p v-if="!isReachable" class="missing">
+            <p v-if="!isReachable" class="flag">
               <IconAlertCircle :size="15" :stroke="1.75" />
               No contact details
             </p>
@@ -336,31 +327,11 @@ h1 {
   gap: 8px;
 }
 
-.missing {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-strong);
-}
-
-.missing svg {
-  color: var(--required);
-}
-
 .notice {
   padding: 8px 14px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   color: var(--text-strong);
-}
-
-.load-error {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  padding: 48px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
 }
 
 .cards,
@@ -429,7 +400,7 @@ h1 {
     height: 44px;
   }
 
-  .missing {
+  .flag {
     min-height: 44px;
   }
 }

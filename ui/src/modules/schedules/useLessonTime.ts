@@ -1,6 +1,13 @@
 import { ref, watch } from 'vue'
-import { parseDateInput, toDateInput, toTimeInput } from '../../lib/dates'
+import { INVALID_DATE, parseDateInput, toDateInput, toTimeInput } from '../../lib/dates'
 import { studioNow } from '../../lib/timeZone'
+
+/** Where to start when adding a lesson. */
+export function nextHour() {
+  const start = studioNow()
+  start.setHours(start.getHours() + 1, 0, 0, 0)
+  return start
+}
 
 /** When a lesson is, as it's typed into LessonTimeFields. */
 export function useLessonTime(
@@ -24,7 +31,7 @@ export function useLessonTime(
   function readStart() {
     const day = parseDateInput(date.value)
     if (!day) {
-      dateError.value = 'Enter a date as YYYY/MM/DD, like 2027/01/06.'
+      dateError.value = INVALID_DATE
       return null
     }
     const [hours, minutes] = time.value.split(':').map(Number)

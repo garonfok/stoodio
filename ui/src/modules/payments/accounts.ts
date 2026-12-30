@@ -58,6 +58,12 @@ export function describePending({ balance_cents, pending_cents }: Balance) {
   return `${formatCents(pending_cents)}${isPartOfTotal ? ' of this' : ''} is pending.`
 }
 
+/** What a balance is called next to its amount, which is shown without a minus. */
+export function labelBalance(balanceCents: number) {
+  if (!balanceCents) return 'Balance'
+  return balanceCents > 0 ? 'Owes you' : 'Paid ahead'
+}
+
 /** owes $80.00, is $425.00 ahead, or is paid up */
 export function describeStanding(balanceCents: number) {
   if (!balanceCents) return 'is paid up'

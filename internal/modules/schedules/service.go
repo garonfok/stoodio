@@ -72,6 +72,9 @@ type LessonBilling interface {
 // a lesson happens
 const attentionWindow = 14 * 24 * time.Hour
 
+// defaultDurationMins is how long a new lesson or schedule is if it doesn't say
+const defaultDurationMins int32 = 60
+
 type service struct {
 	repo     Repository
 	uow      database.UnitOfWork
@@ -95,6 +98,7 @@ func (s *service) CreateSchedule(ctx context.Context, input CreateScheduleInput)
 	if err := s.checkStudentExists(ctx, input.StudentID); err != nil {
 		return Schedule{}, err
 	}
+	input.DurationMins = cmp.Or(input.DurationMins, new(defaultDurationMins))
 
 	return database.InTx(ctx, s.uow, func(ctx context.Context) (Schedule, error) {
 		id, err := s.repo.CreateSchedule(ctx, input)
@@ -399,6 +403,7 @@ func (s *service) CreateLesson(ctx context.Context, input CreateLessonInput) (Le
 			return Lesson{}, ErrScheduleStudentMismatch
 		}
 	}
+	input.DurationMins = cmp.Or(input.DurationMins, new(defaultDurationMins))
 
 	return database.InTx(ctx, s.uow, func(ctx context.Context) (Lesson, error) {
 		id, err := s.repo.CreateLesson(ctx, input)

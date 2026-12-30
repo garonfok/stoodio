@@ -67,7 +67,7 @@ async function save() {
     @close="$emit('close')"
     @saved="emit('saved', result)"
   >
-    <p class="what">
+    <p class="dialog-subtitle">
       {{ account.name }}, {{ formatCents(payment.amount_cents) }},
       {{ describePayment(payment) }}
     </p>
@@ -80,11 +80,6 @@ async function save() {
 </template>
 
 <style scoped>
-.what {
-  margin-top: -10px;
-  color: var(--text-muted);
-}
-
 .undo {
   color: var(--text-strong);
 }

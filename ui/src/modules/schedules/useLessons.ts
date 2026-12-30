@@ -1,7 +1,7 @@
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { addDays, startOfMonth, startOfWeek } from '../../lib/dates'
 import { studioNow } from '../../lib/timeZone'
-import { useAutoRefresh } from '../../lib/useAutoRefresh'
+import { useLoader } from '../../lib/useLoader'
 import { listStudents } from '../students/api'
 import { useStudentNames } from '../students/useStudentNames'
 import { getLesson, listLessons, listMissingMonths, type Lesson } from './api'
@@ -54,47 +54,17 @@ export function useLessons(initialLesson?: Lesson) {
     return { now, from, students, lessons, missingMonths, opened }
   }
 
-  const data = shallowRef<Awaited<ReturnType<typeof fetchLessons>>>()
+  const isCurrent = ({ from }: { from: Date }) =>
+    from.getTime() === period.value.from.getTime()
+
+  const { data, failed, saving, actionError, load, change } = useLoader(
+    fetchLessons,
+    isCurrent,
+  )
+  watch(period, load)
 
   /** False while the lessons are still for the last week or month. */
-  const isLoaded = computed(
-    () => data.value?.from.getTime() === period.value.from.getTime(),
-  )
-
-  const failed = ref(false)
-  const saving = ref(false)
-  const actionError = ref('')
-  let latest = 0
-
-  async function load() {
-    const request = ++latest
-    try {
-      const result = await fetchLessons()
-      // A newer request may have finished first
-      if (request !== latest) return
-      data.value = result
-      failed.value = false
-    } catch (error) {
-      console.error(error)
-      // If only a refresh failed, keep showing what's already there
-      if (request === latest) failed.value = !isLoaded.value
-    }
-  }
-  watch(period, load)
-  useAutoRefresh(load)
-
-  /** Makes a change and then reloads. */
-  async function change(action: () => Promise<unknown>) {
-    saving.value = true
-    actionError.value = ''
-    try {
-      await action()
-    } catch (error) {
-      actionError.value = `That didn't work: ${(error as Error).message}`
-    }
-    await load()
-    saving.value = false
-  }
+  const isLoaded = computed(() => !!data.value && isCurrent(data.value))
 
   const selected = computed(() => {
     if (selectedId.value === undefined) return undefined

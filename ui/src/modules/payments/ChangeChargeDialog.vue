@@ -34,7 +34,7 @@ async function save() {
     @close="$emit('close')"
     @saved="emit('saved', result)"
   >
-    <p class="what">
+    <p class="dialog-subtitle">
       {{ account.name }}, {{ nameCharge(charge) }}, now {{ formatCents(oldCents) }}
     </p>
     <label class="field">
@@ -66,11 +66,6 @@ async function save() {
 </template>
 
 <style scoped>
-.what {
-  margin-top: -10px;
-  color: var(--text-muted);
-}
-
 .hint {
   color: var(--text-muted);
   font-size: 12px;

@@ -3,6 +3,7 @@ import { computed, ref, shallowRef } from 'vue'
 import { Drawer } from '@mantine-vue/core'
 import { IconMenu2 } from '@tabler/icons-vue'
 import AppSidebar from './components/AppSidebar.vue'
+import LoadError from './components/LoadError.vue'
 import { useLoader } from './lib/useLoader'
 import HomePage from './modules/home/HomePage.vue'
 import BillingsPage from './modules/payments/BillingsPage.vue'
@@ -86,10 +87,7 @@ function openStudent(studentId: string) {
     </Drawer>
 
     <main v-if="!currentSettings" class="waiting">
-      <div v-if="failed" role="alert">
-        <p>Stoodio couldn't be loaded.</p>
-        <button type="button" class="button" @click="load">Try again</button>
-      </div>
+      <LoadError v-if="failed" message="Stoodio couldn't be loaded." @retry="load" />
       <p v-else role="status">Loading…</p>
     </main>
     <HomePage v-else-if="active === 'Home'" :key="`home ${zone}`" />
@@ -137,15 +135,6 @@ function openStudent(studentId: string) {
 
 .waiting {
   padding: 20px;
-}
-
-.waiting div {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  padding: 48px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
 }
 
 @media (max-width: 767px) {

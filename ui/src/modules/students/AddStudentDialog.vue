@@ -112,7 +112,7 @@ async function save() {
     @close="$emit('close')"
     @saved="emit('saved', added)"
   >
-    <p class="intro">Untick anything you don't have yet. You can add it later.</p>
+    <p class="dialog-subtitle">Untick anything you don't have yet. You can add it later.</p>
 
     <div class="columns">
       <div class="column">
@@ -210,11 +210,6 @@ async function save() {
 </template>
 
 <style scoped>
-.intro {
-  margin-top: -10px;
-  color: var(--text-muted);
-}
-
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -248,7 +243,6 @@ h3 {
 
 .add {
   justify-self: start;
-  text-decoration-line: underline;
 }
 
 .drop {

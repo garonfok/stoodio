@@ -21,7 +21,7 @@ defineEmits<{ close: []; saved: [] }>()
     @close="$emit('close')"
     @saved="$emit('saved')"
   >
-    <p class="when">For a student added by mistake</p>
+    <p class="dialog-subtitle">For a student added by mistake</p>
     <p>
       If they've stopped lessons, mark them inactive instead, so their page and history stay
       here.
@@ -36,11 +36,6 @@ defineEmits<{ close: []; saved: [] }>()
 </template>
 
 <style scoped>
-.when {
-  margin-top: -10px;
-  color: var(--text-muted);
-}
-
 .effect {
   color: var(--text-strong);
 }

@@ -14,14 +14,14 @@ defineEmits<{ navigate: [label: string] }>()
 
 const groups = [
   [
-    { link: '', label: 'Home', icon: IconHome },
-    { link: '', label: 'Lessons', icon: IconCalendar },
-    { link: '', label: 'Students', icon: IconUsers },
-    { link: '', label: 'Billings', icon: IconPigMoney },
-    { link: '', label: 'Reports', icon: IconChartBar },
+    { label: 'Home', icon: IconHome },
+    { label: 'Lessons', icon: IconCalendar },
+    { label: 'Students', icon: IconUsers },
+    { label: 'Billings', icon: IconPigMoney },
+    { label: 'Reports', icon: IconChartBar },
   ],
   // At the bottom of the sidebar
-  [{ link: '', label: 'Settings', icon: IconSettings }],
+  [{ label: 'Settings', icon: IconSettings }],
 ]
 </script>
 
@@ -36,7 +36,7 @@ const groups = [
       <NavLink
         v-for="item in items"
         :key="item.label"
-        :href="item.link"
+        href=""
         :label="item.label"
         :active="item.label === active"
         :aria-current="item.label === active ? 'page' : undefined"

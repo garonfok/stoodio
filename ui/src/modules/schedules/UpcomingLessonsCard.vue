@@ -38,7 +38,7 @@ const visible = computed(() =>
 <template>
   <PanelCard title="Upcoming lessons">
     <template #actions>
-      <button type="button" class="link open wide-only" @click="$emit('openLessons')">
+      <button type="button" class="link wide-only" @click="$emit('openLessons')">
         Open in Lessons
       </button>
       <button v-if="isActive" type="button" class="button" @click="$emit('add')">
@@ -79,17 +79,13 @@ const visible = computed(() =>
       v-model="showAll"
       :count="upcoming.length"
     />
-    <button type="button" class="link open phone-only" @click="$emit('openLessons')">
+    <button type="button" class="link phone-only" @click="$emit('openLessons')">
       Open in Lessons
     </button>
   </PanelCard>
 </template>
 
 <style scoped>
-.open {
-  text-decoration-line: underline;
-}
-
 .phone-only {
   display: none;
 }

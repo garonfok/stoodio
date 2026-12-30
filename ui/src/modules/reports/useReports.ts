@@ -1,14 +1,14 @@
 import { computed, ref, shallowRef } from 'vue'
+import { addDays, startOfWeek } from '../../lib/dates'
+import { studioNow } from '../../lib/timeZone'
 import { listLessons, type Lesson } from '../schedules/api'
 import { fullName, listStudents, type Student } from '../students/api'
 import { lessonsIn, summarize, summarizeByWeek } from './metrics'
-import { addDays, startOfWeek } from '../../lib/dates'
-import { studioNow } from '../../lib/timeZone'
 import { currentRange, PERIODS, previousRange, type Period } from './periods'
 
 const TREND_WEEKS = 12
 
-export const ALL_STUDENTS = 'all'
+const ALL_STUDENTS = 'all'
 
 export function useReports() {
   const now = shallowRef(studioNow())

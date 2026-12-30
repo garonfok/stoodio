@@ -1,5 +1,5 @@
 import { ref, watch } from 'vue'
-import { isSameDay, parseDateInput, toDateInput } from '../../lib/dates'
+import { INVALID_DATE, isSameDay, parseDateInput, toDateInput } from '../../lib/dates'
 import { studioNow } from '../../lib/timeZone'
 
 /** A day that isn't in the future, as it's typed into a DateField. */
@@ -13,9 +13,7 @@ export function usePastDay(initial = studioNow()) {
     const now = studioNow()
     const day = parseDateInput(text.value)
     if (!day || day > now) {
-      error.value = day
-        ? "Choose a day that isn't in the future."
-        : 'Enter a date as YYYY/MM/DD, like 2027/01/06.'
+      error.value = day ? "Choose a day that isn't in the future." : INVALID_DATE
       return null
     }
     // Only the day is known, so an earlier one counts as noon

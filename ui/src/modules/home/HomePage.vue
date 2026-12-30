@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import LoadError from '../../components/LoadError.vue'
 import PageHeader from '../../components/PageHeader.vue'
 import { addDays, formatDate, formatDay, isSameDay, startOfWeek } from '../../lib/dates'
 import { plural } from '../../lib/format'
@@ -72,10 +73,7 @@ const week = computed(() => {
     <main class="main">
       <PageHeader :title="formatDay(today)" :subtitle="subtitle" />
 
-      <div v-if="failed" class="load-error" role="alert">
-        <p>Your homepage couldn't be loaded.</p>
-        <button type="button" class="button" @click="load">Try again</button>
-      </div>
+      <LoadError v-if="failed" message="Your homepage couldn't be loaded." @retry="load" />
       <p v-else-if="!data" role="status">Loading…</p>
 
       <template v-else>
@@ -141,15 +139,6 @@ const week = computed(() => {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   color: var(--text-strong);
-}
-
-.load-error {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  padding: 48px 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
 }
 
 @media (min-width: 1000px) {

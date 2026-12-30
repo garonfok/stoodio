@@ -2,6 +2,7 @@
 import { computed, reactive, ref } from 'vue'
 import { IconX } from '@tabler/icons-vue'
 import PanelCard from '../../components/PanelCard.vue'
+import { formatDate } from '../../lib/dates'
 import type { LessonSummary, WeekSummary } from './metrics'
 
 const props = defineProps<{ weeks: WeekSummary[] }>()
@@ -38,12 +39,10 @@ const y = (value: number) => 100 - (value / ticks.value.at(-1)!) * 100
 const points = (key: keyof LessonSummary) =>
   props.weeks.map((week, i) => `${x(i)},${y(week[key])}`).join(' ')
 
-const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
-
 const weekLabel = (index: number) =>
   index === props.weeks.length - 1
     ? 'This week'
-    : day.format(props.weeks[index]!.weekStart)
+    : formatDate(props.weeks[index].weekStart)
 
 const axisLabels = computed(() => {
   const last = props.weeks.length - 1

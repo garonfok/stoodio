@@ -33,7 +33,7 @@ const effect = computed(() => {
     @close="$emit('close')"
     @saved="$emit('saved')"
   >
-    <p class="when">
+    <p class="dialog-subtitle">
       {{ formatDay(startOf(lesson)) }} at {{ formatTime(startOf(lesson)) }}
     </p>
     <p>
@@ -45,11 +45,6 @@ const effect = computed(() => {
 </template>
 
 <style scoped>
-.when {
-  margin-top: -10px;
-  color: var(--text-muted);
-}
-
 .effect {
   color: var(--text-strong);
 }

@@ -20,6 +20,9 @@ export const toDateInput = (date: Date) =>
     String(date.getDate()).padStart(2, '0'),
   ].join('/')
 
+/** What to say if parseDateInput returns null. */
+export const INVALID_DATE = 'Enter a date as YYYY/MM/DD, like 2027/01/06.'
+
 /** Midnight on a date like 2027/01/06, or null if it isn't a real date. */
 export function parseDateInput(text: string) {
   const match = /^(\d{4})\/(\d{2})\/(\d{2})$/.exec(text.trim())

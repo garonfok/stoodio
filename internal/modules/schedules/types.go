@@ -88,7 +88,7 @@ type CreateScheduleInput struct {
 	DayOfWeek         DayOfWeek
 	StartTime         time.Time
 	Timezone          string
-	DurationMins      *int32 // nil means 60
+	DurationMins      *int32 // nil means defaultDurationMins
 	Format            LessonFormat
 	StartsOn          *time.Time // nil means now
 	DefaultOnlineLink *string
@@ -110,7 +110,7 @@ type CreateLessonInput struct {
 	StudentID     uuid.UUID
 	ScheduledDate time.Time
 	Timezone      string
-	DurationMins  *int32 // nil means 60
+	DurationMins  *int32 // nil means defaultDurationMins
 	Notes         *string
 	Format        LessonFormat
 	OnlineLink    *string

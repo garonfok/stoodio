@@ -69,13 +69,14 @@ func (r *repository) q(ctx context.Context) schedules.Querier {
 // Schedules
 // ---------------------------------------------------------------------------
 
+// CreateSchedule needs a duration. The service fills in the default
 func (r *repository) CreateSchedule(ctx context.Context, input CreateScheduleInput) (int64, error) {
 	id, err := r.q(ctx).CreateSchedule(ctx, schedules.CreateScheduleParams{
 		StudentID:    input.StudentID,
 		DayOfWeek:    schedules.SchedulesDayOfWeek(input.DayOfWeek),
 		StartTime:    input.StartTime,
 		Timezone:     input.Timezone,
-		DurationMins: input.DurationMins,
+		DurationMins: *input.DurationMins,
 		LessonFormat: schedules.SchedulesLessonFormat(input.Format),
 		StartsOn:     input.StartsOn,
 	})
@@ -167,13 +168,14 @@ func (r *repository) DeleteSchedule(ctx context.Context, id int64) error {
 // Lessons
 // ---------------------------------------------------------------------------
 
+// CreateLesson needs a duration. The service fills in the default
 func (r *repository) CreateLesson(ctx context.Context, input CreateLessonInput) (int64, error) {
 	id, err := r.q(ctx).CreateLesson(ctx, schedules.CreateLessonParams{
 		ScheduleID:    input.ScheduleID,
 		StudentID:     input.StudentID,
 		ScheduledDate: input.ScheduledDate,
 		Timezone:      input.Timezone,
-		DurationMins:  input.DurationMins,
+		DurationMins:  *input.DurationMins,
 		Notes:         input.Notes,
 		LessonFormat:  schedules.SchedulesLessonFormat(input.Format),
 	})

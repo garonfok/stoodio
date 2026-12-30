@@ -43,7 +43,7 @@ async function save() {
     @close="$emit('close')"
     @saved="$emit('saved')"
   >
-    <p class="when">For a student who has stopped lessons</p>
+    <p class="dialog-subtitle">For a student who has stopped lessons</p>
     <p>{{ effect }}</p>
     <p v-if="balanceCents > 0">
       {{ student.first_name }} still owes {{ formatCents(balanceCents) }}. You can still
@@ -51,10 +51,3 @@ async function save() {
     </p>
   </FormDialog>
 </template>
-
-<style scoped>
-.when {
-  margin-top: -10px;
-  color: var(--text-muted);
-}
-</style>

@@ -23,7 +23,7 @@ async function save() {
     @close="$emit('close')"
     @saved="$emit('saved')"
   >
-    <p class="what">
+    <p class="dialog-subtitle">
       {{ account.name }}, {{ formatCents(charge.amount_cents) }}, {{ nameCharge(charge) }}
     </p>
     <p v-if="isLesson(charge)">
@@ -39,11 +39,6 @@ async function save() {
 </template>
 
 <style scoped>
-.what {
-  margin-top: -10px;
-  color: var(--text-muted);
-}
-
 .effect {
   color: var(--text-strong);
 }

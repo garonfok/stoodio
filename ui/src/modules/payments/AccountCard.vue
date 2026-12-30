@@ -5,7 +5,7 @@ import PanelCard from '../../components/PanelCard.vue'
 import ShowAllButton from '../../components/ShowAllButton.vue'
 import { formatDate, withYear } from '../../lib/dates'
 import { formatCents } from '../../lib/format'
-import { describePending } from './accounts'
+import { describePending, labelBalance } from './accounts'
 import type { Balance, Charge, Payment } from './api'
 import { describeMethod, preferredMethod, type Billing } from './billing'
 import { toLedger } from './ledger'
@@ -26,12 +26,6 @@ const ledger = computed(() => toLedger(props.charges, props.payments))
 const entries = computed(() =>
   showAll.value ? ledger.value : ledger.value.slice(0, SHORT_LIST),
 )
-
-const total = computed(() => {
-  const cents = props.balance.balance_cents
-  const label = cents > 0 ? 'Owes you' : cents < 0 ? 'Paid ahead' : 'Balance'
-  return { label, amount: formatCents(Math.abs(cents)) }
-})
 
 const usualMethod = computed(() => {
   const method = props.billing && preferredMethod(props.billing)
@@ -57,8 +51,8 @@ const dateOf = (date: Date) => withYear(formatDate(date), date, props.now)
 
     <div class="section total">
       <div>
-        <p class="label">{{ total.label }}</p>
-        <p class="amount">{{ total.amount }}</p>
+        <p class="label">{{ labelBalance(balance.balance_cents) }}</p>
+        <p class="amount">{{ formatCents(Math.abs(balance.balance_cents)) }}</p>
         <p v-if="balance.pending_cents" class="small">{{ describePending(balance) }}</p>
       </div>
       <button type="button" class="button" @click="$emit('recordPayment')">

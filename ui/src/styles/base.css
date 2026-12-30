@@ -264,6 +264,12 @@ button.link {
   color: var(--required);
 }
 
+/* The first line of a dialog, right below its title */
+.dialog-subtitle {
+  margin-top: -10px;
+  color: var(--text-muted);
+}
+
 /* Why a lesson was cancelled */
 .reason {
   padding: 3px 8px;

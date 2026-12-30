@@ -40,7 +40,6 @@ async function save() {
 <style scoped>
 .remove {
   justify-self: start;
-  text-decoration-line: underline;
 }
 
 @media (max-width: 767px) {

@@ -11,6 +11,7 @@ import {
   countUnpaid,
   describePending,
   describeRate,
+  labelBalance,
   lessonsAhead,
   type Account,
 } from './accounts'
@@ -72,11 +73,6 @@ const latest = computed(() =>
     })),
 )
 
-const total = computed(() => {
-  const cents = props.account.balance.balance_cents
-  const label = cents > 0 ? 'Owes you' : cents < 0 ? 'Paid ahead' : 'Balance'
-  return { label, cents: Math.abs(cents) }
-})
 const ahead = computed(() => lessonsAhead(props.account))
 
 /** The same as in the list of students. */
@@ -97,8 +93,8 @@ function dateOf(date: Date) {
   <DetailPanel
     :account="account"
     name="Account"
-    :label="total.label"
-    :cents="total.cents"
+    :label="labelBalance(account.balance.balance_cents)"
+    :cents="Math.abs(account.balance.balance_cents)"
     @close="$emit('close')"
   >
     <template #below-amount>
