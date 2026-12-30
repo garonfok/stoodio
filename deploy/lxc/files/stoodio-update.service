@@ -1,0 +1,8 @@
+[Unit]
+Description=Update Stoodio to the latest release
+Wants=network-online.target
+After=network-online.target stoodio.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/stoodio/current/lxc/stoodio-update

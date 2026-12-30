@@ -1,0 +1,12 @@
+# Only what the Dockerfile copies
+*
+!LICENSE
+!go.mod
+!go.sum
+!cmd
+!internal
+!sql/migrations
+!deploy/lxc/files
+!ui
+ui/dist
+ui/node_modules

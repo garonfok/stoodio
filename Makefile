@@ -91,3 +91,24 @@ ui-build: ## Type-check and build the UI
 .PHONY: ui-preview
 ui-preview: ## Serve the built UI on port 4173
 	cd ui && bun run preview
+
+##@ Release
+
+# GitHub Actions sets this to the tag
+VERSION ?= v0.0.0
+
+BUNDLE := dist/stoodio-linux-amd64.tar
+TEMPLATE := dist/stoodio-lxc-amd64.tar
+LXC_BUILD := docker buildx build . --file deploy/lxc/Dockerfile --platform linux/amd64 --build-arg VERSION=$(VERSION)
+
+.PHONY: lxc
+lxc: ## Build the Proxmox container template and its updates to ./dist
+	rm -rf dist && mkdir dist
+	$(LXC_BUILD) --target bundle --output type=tar,dest=$(BUNDLE)
+	$(LXC_BUILD) --target template --output type=tar,dest=$(TEMPLATE)
+	gzip $(BUNDLE) $(TEMPLATE)
+	cd dist && sha256sum *.tar.gz > SHA256SUMS
+
+.PHONY: lxc-test
+lxc-test: ## Start and update the container that lxc built
+	./deploy/lxc/smoke-test $(TEMPLATE).gz $(BUNDLE).gz

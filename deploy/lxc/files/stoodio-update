@@ -1,0 +1,123 @@
+#!/bin/bash
+# Updates to the latest GitHub release, if it's newer than the current one. If
+# the new release doesn't start, this goes back to the current one and its data.
+#
+#   stoodio-update          what stoodio-update.timer runs
+#   stoodio-update --retry  the same, even if the latest release failed before
+set -euo pipefail
+cd /
+
+repo=${STOODIO_REPO:-https://github.com/garonfok/stoodio}
+bundle=stoodio-linux-amd64.tar.gz
+releases=/opt/stoodio/releases
+backups=/var/lib/stoodio/backups
+failed=/var/lib/stoodio/failed-release
+
+as_postgres() {
+  runuser -u postgres -- "$@"
+}
+
+download() {
+  curl --fail --silent --show-error --location --retry 3 --output "$2" "$1"
+}
+
+switch_to() {
+  "$releases/$1/lxc/activate" &&
+    systemctl daemon-reload &&
+    systemctl restart stoodio.service &&
+    systemctl reload-or-restart nginx.service
+}
+
+# Goes through nginx and the API to the database
+healthy() {
+  curl --fail --silent --output /dev/null --max-time 5 \
+    --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1/api/settings
+}
+
+# Doesn't drop the current database until the backup is restored next to it
+restore() {
+  as_postgres dropdb --if-exists stoodio_restored
+  as_postgres createdb --owner=stoodio stoodio_restored
+  as_postgres pg_restore --exit-on-error --dbname=stoodio_restored <"$1"
+  as_postgres dropdb --force stoodio
+  as_postgres psql --quiet --command='ALTER DATABASE stoodio_restored RENAME TO stoodio'
+}
+
+exec 9>/run/stoodio-update.lock
+if ! flock --nonblock 9; then
+  echo "Another update is already running" >&2
+  exit 1
+fi
+
+current=$(basename "$(readlink -f /opt/stoodio/current)")
+
+# This redirects to the latest release that isn't a pre-release. Unlike the
+# GitHub API, it has no hourly limit
+latest=$(curl --fail --silent --show-error --location --head --retry 3 \
+  --output /dev/null --write-out '%{url_effective}' "$repo/releases/latest")
+latest=${latest##*/}
+if [[ ! $latest =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "There are no releases yet"
+  exit 0
+fi
+if ! dpkg --compare-versions "${latest#v}" gt "${current#v}"; then
+  echo "$current is up to date"
+  exit 0
+fi
+if [[ ${1:-} != --retry && -e $failed && $(<"$failed") == "$latest" ]]; then
+  echo "Skipping $latest because it failed before. To try again, run stoodio-update --retry"
+  exit 0
+fi
+
+mkdir -p "$releases"
+new=$(mktemp -d "$releases/.new.XXXXXX")
+trap 'rm -rf "$new"' EXIT
+
+for file in SHA256SUMS "$bundle"; do
+  status=0
+  download "$repo/releases/download/$latest/$file" "$new/$file" || status=$?
+  if ((status == 22)); then
+    echo "$latest doesn't have $file yet, so it might still be building"
+    exit 0
+  elif ((status != 0)); then
+    exit "$status"
+  fi
+done
+(cd "$new" && sha256sum --check --ignore-missing --quiet SHA256SUMS)
+
+rm -rf "${releases:?}/$latest"
+mkdir "$new/release"
+tar --extract --gzip --no-same-owner --file="$new/$bundle" --directory="$new/release"
+mv "$new/release" "$releases/$latest"
+
+echo "Updating from $current to $latest"
+install -d -m 700 "$backups"
+backup=$backups/$current.dump
+systemctl stop stoodio.service
+if ! as_postgres pg_dump --format=custom stoodio >"$backup.new"; then
+  rm -f "$backup.new"
+  systemctl start stoodio.service
+  echo "Couldn't back up the database, so nothing was changed" >&2
+  exit 1
+fi
+mv "$backup.new" "$backup"
+
+if switch_to "$latest" && healthy; then
+  rm -f "$failed"
+  # Keep the last release, and the last 5 backups
+  find "$releases" -mindepth 1 -maxdepth 1 -name 'v*' \
+    ! -name "$latest" ! -name "$current" -exec rm -rf {} +
+  find "$backups" -name '*.dump' -printf '%T@ %p\n' | sort -rn | tail -n +6 |
+    cut -d ' ' -f 2- | xargs --no-run-if-empty rm
+  echo "Updated to $latest"
+  exit 0
+fi
+
+echo "$latest didn't start, so going back to $current" >&2
+echo "$latest" >"$failed"
+systemctl stop stoodio.service
+restore "$backup"
+switch_to "$current"
+healthy
+echo "$current is running again. To see what went wrong, run journalctl -u stoodio" >&2
+exit 1

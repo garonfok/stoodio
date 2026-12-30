@@ -1,0 +1,23 @@
+[Unit]
+Description=Stoodio API
+Requires=stoodio-setup.service
+After=stoodio-setup.service
+# Never give up on starting it
+StartLimitIntervalSec=0
+
+[Service]
+User=stoodio
+Environment=DATABASE_URL=postgres:///stoodio?host=/var/run/postgresql
+Environment=GOOSE_DRIVER=postgres
+Environment=GOOSE_DBSTRING=postgres:///stoodio?host=/var/run/postgresql
+Environment=GOOSE_MIGRATION_DIR=/opt/stoodio/current/migrations
+ExecStartPre=/opt/stoodio/current/bin/goose up
+ExecStart=/opt/stoodio/current/bin/stoodio
+Restart=on-failure
+RestartSec=5
+# Migrations count towards this
+TimeoutStartSec=10min
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

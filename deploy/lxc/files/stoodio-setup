@@ -1,0 +1,24 @@
+#!/bin/bash
+# Creates an empty database on the first boot. After that it only makes sure
+# that Postgres is running
+set -euo pipefail
+cd /
+
+as_postgres() {
+  runuser -u postgres -- "$@"
+}
+
+if [[ ! -e /etc/postgresql/18/main/postgresql.conf ]]; then
+  # Only reachable from inside the container. The API connects over a socket as
+  # the stoodio user, so there's no password
+  pg_createcluster 18 main --locale=C.UTF-8 --pgoption ssl=off
+  systemctl daemon-reload
+fi
+systemctl start postgresql@18-main.service
+
+if [[ -z $(as_postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'stoodio'") ]]; then
+  as_postgres createuser stoodio
+fi
+if [[ -z $(as_postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'stoodio'") ]]; then
+  as_postgres createdb --owner=stoodio stoodio
+fi

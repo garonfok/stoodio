@@ -1,0 +1,8 @@
+[Unit]
+Description=Create the Stoodio database
+After=postgresql.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/stoodio/current/lxc/stoodio-setup

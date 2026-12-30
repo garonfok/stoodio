@@ -1,0 +1,95 @@
+#!/bin/bash
+# Starts the template that `make lxc` built in Docker, then updates it to two
+# made-up releases: one that works, and one that breaks and has to be undone
+set -euo pipefail
+
+template=${1:?usage: smoke-test <template> <bundle>}
+bundle=${2:?usage: smoke-test <template> <bundle>}
+name=stoodio-smoke-test
+
+cleanup() {
+  status=$?
+  if ((status != 0)); then
+    docker exec "$name" journalctl --no-pager --lines=200 || true
+  fi
+  docker rm --force "$name" >/dev/null 2>&1 || true
+  docker image rm --force "$name" >/dev/null 2>&1 || true
+  exit "$status"
+}
+trap cleanup EXIT
+
+# Proxmox can't unpack devices into an unprivileged container
+if tar -tvzf "$template" | grep '^[bc]'; then
+  echo "FAILED: the template has devices in it" >&2
+  exit 1
+fi
+
+docker import --platform linux/amd64 "$template" "$name" >/dev/null
+# systemd needs --privileged in Docker. It doesn't on Proxmox
+docker run --detach --privileged --platform linux/amd64 --name "$name" \
+  --tmpfs /run --tmpfs /tmp "$name" /sbin/init >/dev/null
+docker cp --quiet "$bundle" "$name:/srv/bundle.tar.gz"
+
+docker exec --interactive "$name" bash -s <<'TEST'
+set -euo pipefail
+cd /srv
+
+api=http://127.0.0.1/api
+
+fail() {
+  echo "FAILED: $*" >&2
+  exit 1
+}
+
+current() {
+  basename "$(readlink -f /opt/stoodio/current)"
+}
+
+# Makes a release out of ./next
+publish() {
+  mkdir -p "download/$1"
+  tar -czf "download/$1/stoodio-linux-amd64.tar.gz" -C next .
+  (cd "download/$1" && sha256sum stoodio-linux-amd64.tar.gz >SHA256SUMS)
+  cat >/etc/nginx/conf.d/releases.conf <<NGINX
+server {
+    listen 127.0.0.1:9000;
+    location = /releases/latest { return 302 http://127.0.0.1:9000/releases/tag/$1; }
+    location /releases/tag/ { return 200; }
+    location /releases/download/ { alias /srv/download/; }
+}
+NGINX
+  systemctl reload nginx
+  sleep 1
+}
+
+echo "Starting"
+curl --fail --silent --output /dev/null --retry 60 --retry-delay 1 --retry-all-errors "$api/settings" ||
+  fail "the API didn't start"
+curl --fail --silent http://127.0.0.1/ | grep -q '<title>Stoodio</title>' || fail "the UI isn't served"
+systemctl is-active --quiet stoodio-update.timer || fail "updates aren't scheduled"
+curl --fail --silent --output /dev/null --request PATCH "$api/settings" \
+  --json '{"timezone": "Europe/Paris"}' || fail "settings can't be saved"
+
+export STOODIO_REPO=http://127.0.0.1:9000
+mkdir next
+tar -xzf bundle.tar.gz -C next
+
+echo "Updating to a release that works"
+publish v999.0.0
+stoodio-update || fail "the update failed"
+[[ $(current) == v999.0.0 ]] || fail "still on $(current)"
+curl --fail --silent "$api/settings" | grep -q Europe/Paris || fail "the update lost data"
+
+echo "Updating to a release that breaks"
+cat >next/migrations/99999_break.sql <<'SQL'
+-- +goose Up
+DROP SCHEMA settings CASCADE;
+SQL
+publish v999.0.1
+stoodio-update && fail "the broken release was kept"
+[[ $(current) == v999.0.0 ]] || fail "still on $(current)"
+curl --fail --silent "$api/settings" | grep -q Europe/Paris || fail "going back lost data"
+stoodio-update | grep -q Skipping || fail "the broken release would be tried again"
+
+echo "Everything works"
+TEST

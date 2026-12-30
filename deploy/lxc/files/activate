@@ -1,0 +1,12 @@
+#!/bin/bash
+# Makes the release that this script is in the current one. It doesn't restart
+# anything
+set -euo pipefail
+
+release=$(dirname "$(dirname "$(readlink -f "$0")")")
+
+install -D -m 644 -t /usr/local/lib/systemd/system "$release"/lxc/*.service "$release"/lxc/*.timer
+install -m 644 "$release/lxc/nginx.conf" /etc/nginx/sites-enabled/stoodio
+
+ln -sfn "$release" /opt/stoodio/current.new
+mv -T /opt/stoodio/current.new /opt/stoodio/current
